@@ -1,5 +1,7 @@
-﻿using System.Collections.Generic;
+﻿using System;
+using System.Collections.Generic;
 using System.Linq;
+using SignalsEverywhere.Data;
 using StrangeCustoms.Tracks;
 using Track;
 using Track.Signals;
@@ -9,43 +11,11 @@ namespace SignalsEverywhere.Signals;
 
 public class SerializedCTCInterlocking
 {
-    public string Id { get; set; }
-    public string DisplayName { get; set; }
-    public List<List<string>> SwitchSets { get; set; }
-    public List<Outlet> Outlets { get; set; }
-    public List<Route> Routes { get; set; }
-    
-    public struct Outlet
-    {
-        public CTCDirection Direction { get; set; }
-        public List<string> Blocks { get; set; }
-        public string? NextSignal { get; set; }
-
-        public CTCInterlocking.Outlet Apply(CTCPatchingContext ctx)
-        {
-            CTCInterlocking.Outlet outlet = new();
-            outlet.blocks = ctx.GetBlocks(Blocks);
-            outlet.direction = Direction;
-            outlet.nextSignal = ctx.GetSignal(NextSignal);
-            return outlet;
-        }
-    }
-
-    public struct Route
-    {
-        public List<SwitchFilter> SwitchFilters { get; set; }
-        public int OutletLeft { get; set; }
-        public int OutletRight { get; set; }
-        
-        public CTCInterlocking.Route Apply(CTCPatchingContext ctx)
-        {
-            CTCInterlocking.Route route = new();
-            route.switchFilters = SwitchFilters;
-            route.outletLeft = OutletLeft;
-            route.outletRight = OutletRight;
-            return route;
-        }
-    }
+    public string Id { get; set; } = "";
+    public string? DisplayName { get; set; }
+    public List<List<string>> SwitchSets { get; set; } = new();
+    public List<OutletDTO> Outlets { get; set; } = new();
+    public List<RouteDTO> Routes { get; set; } = new();
     
     public SerializedCTCInterlocking() {}
     
@@ -54,13 +24,23 @@ public class SerializedCTCInterlocking
         Id = interlocking.id;
         DisplayName = interlocking.displayName;
         SwitchSets = interlocking.switchSets.Select(s => s.switchNodes.Select(n => n.id).ToList()).ToList();
-        Outlets = interlocking.outlets.Select(o => new Outlet {Direction = o.direction, Blocks = o.blocks.Select(b => b.id).ToList(), NextSignal = o.nextSignal?.id}).ToList();
-        Routes = interlocking.routes.Select(r => new Route {SwitchFilters = r.switchFilters, OutletLeft = r.outletLeft, OutletRight = r.outletRight}).ToList();
+        Outlets = interlocking.outlets.Select(o => new OutletDTO
+        {
+            Direction = o.direction.ToString(),
+            Blocks = o.blocks.Select(b => b.id).ToList(),
+            NextSignal = o.nextSignal?.id
+        }).ToList();
+        Routes = interlocking.routes.Select(r => new RouteDTO
+        {
+            SwitchFilters = r.switchFilters,
+            OutletLeft = r.outletLeft,
+            OutletRight = r.outletRight
+        }).ToList();
     }
 
     public void CreateFor(GameObject parent, CTCPatchingContext ctx)
     {
-        if (Id == null)
+        if (string.IsNullOrEmpty(Id))
         {
             ctx.Logger.Error("Interlocking has no ID");
             return;
@@ -71,7 +51,7 @@ public class SerializedCTCInterlocking
                                        ?? parent.GetComponent<CTCInterlocking>()
                                        ?? parent.AddComponent<CTCInterlocking>();
         interlocking.id = Id;
-        interlocking.displayName = DisplayName;
+        interlocking.displayName = DisplayName ?? "";
         ctx.Interlockings[Id] = interlocking;
     }
 
@@ -81,25 +61,29 @@ public class SerializedCTCInterlocking
         foreach (var SwitchSet in SwitchSets)
         {
             CTCInterlocking.SwitchSet set = new();
-#if RR2026
-            set.switchNodeIds = SwitchSet.Select(s => ctx.NodesById[s].id).ToList();
-#else
-            set.switchNodes = SwitchSet.Select(s => ctx.NodesById[s]).ToList();
-#endif
+            set.switchNodeIds = SwitchSet.Select(s => ctx.NodesById.TryGetValue(s, out var node) ? node.id : s).ToList();
             interlocking.switchSets.Add(set);
         }
 
         interlocking.outlets = new();
-        foreach (var outlet in Outlets)
+        foreach (var outletDto in Outlets)
         {
-            interlocking.outlets.Add(outlet.Apply(ctx));
+            CTCInterlocking.Outlet outlet = new();
+            outlet.blocks = ctx.GetBlocks(outletDto.Blocks);
+            if (Enum.TryParse<CTCDirection>(outletDto.Direction, out var dir))
+                outlet.direction = dir;
+            outlet.nextSignal = ctx.GetSignal(outletDto.NextSignal);
+            interlocking.outlets.Add(outlet);
         }
 
         interlocking.routes = new();
-        foreach (var route in Routes)
+        foreach (var routeDto in Routes)
         {
-            var rte = route.Apply(ctx);
-            interlocking.routes.Add(rte);
+            CTCInterlocking.Route route = new();
+            route.switchFilters = routeDto.SwitchFilters;
+            route.outletLeft = routeDto.OutletLeft;
+            route.outletRight = routeDto.OutletRight;
+            interlocking.routes.Add(route);
         }
     }
 }

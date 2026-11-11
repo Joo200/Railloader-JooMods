@@ -1,6 +1,7 @@
 ﻿using System.Linq;
 using KeyValue.Runtime;
 using Serilog;
+using SignalsEverywhere.Data;
 using TMPro;
 using Track.Signals;
 using UnityEngine;
@@ -12,8 +13,9 @@ public static class InterlockingControlColumn
 {
     static Serilog.ILogger logger = Log.ForContext<Schematic>();
     
-    public static void CreateControl(RectTransform parent, CTCPanelLayout.SchematicElement element, Schematic schematic, float scale)
+    public static void CreateControl(RectTransform parent, PanelItemDTO element, Schematic schematic, float scale)
     {
+        if (element.Interlock == null) return;
         var id = element.Interlock.Interlock;
         if (!CTCPanelController.Shared.AllInterlockings.TryGetValue(id, out var interlocking) || !interlocking.isActiveAndEnabled)
         {
@@ -53,8 +55,9 @@ public static class InterlockingControlColumn
         SetupControls(id, element, colRect, interlocking, schematic, knobScale, colWidth, scale);
     }
 
-    private static void SetupControls(string id, CTCPanelLayout.SchematicElement element, RectTransform container, CTCInterlocking interlocking, Schematic schematic, float knobScale, float colWidth, float scale)
+    private static void SetupControls(string id, PanelItemDTO element, RectTransform container, CTCInterlocking interlocking, Schematic schematic, float knobScale, float colWidth, float scale)
     {
+        if (element.Interlock == null) return;
         var storage = CTCPanelController.Shared.GetComponentInParent<SignalStorage>();
         
         var label = ViewCreator.CreateLabel(container.transform, id, 1.2f * scale);

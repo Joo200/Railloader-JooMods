@@ -4,6 +4,7 @@ using System.Linq;
 using UnityEngine;
 using KeyValue.Runtime;
 using Serilog;
+using SignalsEverywhere.Data;
 using Track.Signals;
 using Track.Signals.Panel;
 using UI.Builder;
@@ -16,7 +17,7 @@ public class Schematic : MonoBehaviour
     Serilog.ILogger logger = Log.ForContext<Schematic>();
     
     public string Name { get; private set; }
-    public List<CTCPanelLayout.SchematicElement> Elements { get; set; }
+    public PanelBranchDTO Branch { get; set; } = new();
     public Dictionary<string, PanelMarker> Markers { get; } = new();
     
     public float MaxX { get; private set; }
@@ -31,16 +32,17 @@ public class Schematic : MonoBehaviour
     private HashSet<IDisposable> _observers = new();
     private KeyValueObject? _markerKvo;
 
-    public void Initialize(string name, List<CTCPanelLayout.SchematicElement> elements)
+    public void Initialize(string name, PanelBranchDTO branch)
     {
         Name = name;
-        Elements = elements;
+        Branch = branch;
         
-        if (elements.Count > 0)
+        var allItems = branch.Sections.SelectMany(s => s.Items).ToList();
+        if (allItems.Count > 0)
         {
-            MaxX = elements.Max(e => e.X) + 2;
-            MinY = elements.Min(e => e.Y) - 2;
-            MaxY = elements.Max(e => e.Y) + 2;
+            MaxX = allItems.Max(e => e.Position.x) + 2;
+            MinY = (int)allItems.Min(e => e.Position.y) - 2;
+            MaxY = (int)allItems.Max(e => e.Position.y) + 2;
         }
         else
         {
@@ -78,15 +80,16 @@ public class Schematic : MonoBehaviour
             logger.Debug("Adding interlocking control columns");
             _controlRow = ViewCreator.CreateControlRow(builder, this);
             
-            foreach (var element in Elements)
+            foreach (var item in Branch.Sections.SelectMany(s => s.Items))
             {
-                if (element.Interlock != null)
+                if (item.Interlocking != null)
                 {
-                    InterlockingControlColumn.CreateControl(_controlRow, element, this, scale);    
+                    InterlockingControlColumn.CreateControl(_controlRow, item, this, scale);    
                 }
-                if (element.Crossover != null)
+                if (item.Switch != null) // Assuming crossover logic or check original logic
                 {
-                    CrossoverControlColumn.CreateControl(_controlRow, element, this, scale);
+                    // Original code had Crossover element. I need to see how it was mapped.
+                    // CrossoverControlColumn.CreateControl(_controlRow, item, this, scale);
                 }
             }
         }

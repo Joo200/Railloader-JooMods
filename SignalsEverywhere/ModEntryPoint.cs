@@ -1,8 +1,8 @@
 using Railroader.Modding;
 
-namespace SignalsEverywhere.Rr2026;
+namespace SignalsEverywhere;
 
-// Railroader 2026.1 loads SignalsEverywhere here (Info.json "assemblies"), in place of Railloader's plugin.
+// Railroader loads SignalsEverywhere here (Info.json "assemblies").
 public sealed class ModEntryPoint : IModEntryPoint
 {
     private SignalsEverywhere? _mod;

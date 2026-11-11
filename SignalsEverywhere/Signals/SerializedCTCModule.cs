@@ -1,4 +1,5 @@
 ﻿using System.Collections.Generic;
+using SignalsEverywhere.Data;
 using StrangeCustoms.Tracks;
 using Track.Signals;
 using UnityEngine;
@@ -16,6 +17,74 @@ public class SerializedCTCModule
     public SerializedCTCCrossover? Crossover { get; set; }
     
     public SerializedCTCModule() {}
+
+    public SerializedCTCModule(ModuleDTO dto)
+    {
+        foreach (var block in dto.Blocks)
+        {
+            Blocks.Add(block.Key, new SerializedCTCBlock { Id = block.Key, Spans = block.Value.Locations });
+        }
+        foreach (var s in dto.AutoSignals)
+        {
+            AutoSignals.Add(s.Key, new SerializedCTCAutoSignal
+            {
+                Id = s.Key,
+                ModelType = s.Value.ModelType,
+                HeadConfiguration = (SignalHeadConfiguration)System.Enum.Parse(typeof(SignalHeadConfiguration), s.Value.HeadConfiguration),
+                Direction = (CTCDirection)System.Enum.Parse(typeof(CTCDirection), s.Value.Direction),
+                Location = s.Value.Location,
+                LeftSide = s.Value.LeftSide,
+                Offset = s.Value.Offset,
+                Blocks = s.Value.Blocks,
+                InterlockingRouteMapping = s.Value.InterlockingRouteMapping
+            });
+        }
+        foreach (var s in dto.PredicateSignals)
+        {
+            PredicateSignals.Add(s.Key, new SerializedCTCPredicateSignal
+            {
+                Id = s.Key,
+                ModelType = s.Value.ModelType,
+                HeadConfiguration = (SignalHeadConfiguration)System.Enum.Parse(typeof(SignalHeadConfiguration), s.Value.HeadConfiguration),
+                Direction = (CTCDirection)System.Enum.Parse(typeof(CTCDirection), s.Value.Direction),
+                Location = s.Value.Location,
+                LeftSide = s.Value.LeftSide,
+                Offset = s.Value.Offset,
+                Heads = s.Value.Heads
+            });
+        }
+        if (dto.Interlocking != null)
+        {
+            Interlocking = new SerializedCTCInterlocking
+            {
+                DisplayName = dto.Interlocking.DisplayName,
+                SwitchSets = dto.Interlocking.SwitchSets,
+                Outlets = dto.Interlocking.Outlets,
+                Routes = dto.Interlocking.Routes
+            };
+        }
+        if (dto.Intermediate != null)
+        {
+            Intermediate = new SerializedCTCIntermediate
+            {
+                Blocks = dto.Intermediate.Blocks,
+                Signals = dto.Intermediate.Signals,
+                SignalLeft = dto.Intermediate.SignalLeft,
+                SignalRight = dto.Intermediate.SignalRight
+            };
+        }
+        if (dto.Crossover != null)
+        {
+            Crossover = new SerializedCTCCrossover
+            {
+                DisplayName = dto.Crossover.DisplayName,
+                SwitchSets = dto.Crossover.SwitchSets,
+                Outlets = dto.Crossover.Outlets,
+                Routes = dto.Crossover.Routes,
+                SignalGroups = dto.Crossover.SignalGroups
+            };
+        }
+    }
     
     public SerializedCTCModule(GameObject go)
     {

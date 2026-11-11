@@ -1,6 +1,7 @@
 ﻿using System.Linq;
 using KeyValue.Runtime;
 using Serilog;
+using SignalsEverywhere.Data;
 using SignalsEverywhere.Signals;
 using TMPro;
 using Track.Signals;
@@ -14,8 +15,9 @@ public static class CrossoverControlColumn
 {
     static Serilog.ILogger logger = Log.ForContext<Schematic>();
     
-    public static void CreateControl(RectTransform parent, CTCPanelLayout.SchematicElement element, Schematic schematic, float scale)
+    public static void CreateControl(RectTransform parent, PanelItemDTO element, Schematic schematic, float scale)
     {
+        if (element.Crossover == null) return;
         var id = element.Crossover.Crossover;
         var crossover = Object.FindObjectsOfType<CTCCrossover>(true).FirstOrDefault(c => c.id == id);
         if (crossover == null || !crossover.isActiveAndEnabled)
@@ -56,8 +58,9 @@ public static class CrossoverControlColumn
         SetupControls(id, element, colRect, crossover, schematic, knobScale, colWidth, scale);
     }
 
-    private static void SetupControls(string id, CTCPanelLayout.SchematicElement element, RectTransform container, CTCCrossover crossover, Schematic schematic, float knobScale, float colWidth, float scale)
+    private static void SetupControls(string id, PanelItemDTO element, RectTransform container, CTCCrossover crossover, Schematic schematic, float knobScale, float colWidth, float scale)
     {
+        if (element.Crossover == null) return;
         var storage = CTCPanelController.Shared.GetComponentInParent<SignalStorage>();
         
         var label = ViewCreator.CreateLabel(container.transform, id, 1.2f * scale);

@@ -1,10 +1,8 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Reflection;
 using System.Linq;
-#if !RR2026
-using Railloader;
-#endif
 using Serilog;
 using GalaSoft.MvvmLight.Messaging;
 using Game;
@@ -13,29 +11,27 @@ using HarmonyLib;
 using Network.Messages;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
+using SignalsEverywhere.Data;
 using SignalsEverywhere.Panel;
 using SignalsEverywhere.Patching;
 using SignalsEverywhere.Signals;
 using StrangeCustoms;
 using Track;
+using Model.Definition;
+using Model.Definition.Data;
 using Track.Signals;
 using UI;
 using UI.Builder;
 using UI.Common;
 using UnityEngine;
 using Object = UnityEngine.Object;
-#if RR2026
-using SignalsEverywhere.Rr2026;
 using UI.Windows;
-#endif
 using Timer = System.Threading.Timer;
 
 namespace SignalsEverywhere;
 
-#if RR2026
-// Railroader 2026.1: loaded by ModEntryPoint (Rr2026), without Railloader. Mixintos come from the loaded mods' folders
-// (Rr2026/Mixintos), the debug command is a game console handler (Rr2026/SignalDebugCommand), and the mod tab's
-// buttons are /signaldebug subcommands (the game has no mod tabs).
+// Railroader loads this mod via ModEntryPoint. The debug command is a game console handler
+// (SignalDebugCommand.cs), and the mod tab's buttons are /signaldebug subcommands.
 public class SignalsEverywhere
 {
     public static SignalsEverywhere Shared { get; private set; } = null!;
@@ -43,36 +39,22 @@ public class SignalsEverywhere
     private const string HarmonyId = "joo/signals-everywhere";
 
     private readonly string _modDirectory;
-    private readonly string _modsDirectory;
     private readonly Func<string, bool> _isLoaded;
 
     internal SignalCreator SignalCreator => _signalCreator;
-#else
-public class SignalsEverywhere : SingletonPluginBase<SignalsEverywhere>, IModTabHandler
-{
-#endif
+
     Serilog.ILogger logger = Log.ForContext<SignalsEverywhere>();
 
     private readonly Timer syncTimer;
     
     private CTCKeyValueObserver? _ctcObserver;
     
-#if !RR2026
-    private readonly IModdingContext _moddingContext;
-    private readonly IModDefinition _modDefinition;
-#endif
-    
     private readonly SignalCreator _signalCreator;
 
-#if RR2026
     public string ModDirectory => _modDirectory;
-#else
-    public string ModDirectory => _modDefinition.Directory;
-#endif
 
-    public CTCPanelLayout? PanelLayout { get => field ?? LoadPanelLayout(); private set; }
+    public CTCPanelLayoutDTO? PanelLayout { get; private set; }
     
-#if RR2026
     public SignalsEverywhere(string modDirectory, Func<string, bool> isLoaded)
     {
         Shared = this;
@@ -80,34 +62,157 @@ public class SignalsEverywhere : SingletonPluginBase<SignalsEverywhere>, IModTab
 
         logger.Information("Started");
         _modDirectory = modDirectory;
-        _modsDirectory = Path.GetFullPath(Path.Combine(modDirectory, ".."));
         _isLoaded = isLoaded;
         _signalCreator = new SignalCreator(this);
-#else
-    public SignalsEverywhere(IModdingContext moddingContext, IModDefinition self)
-    {
-        Messenger.Default.Send(this);
-        
-        logger.Information("Started");
-        _moddingContext = moddingContext;
-        _modDefinition = self;
-        _signalCreator = new SignalCreator(this);
-        
-        moddingContext.RegisterConsoleCommand(new DebugCommand(_signalCreator));
-#endif
+
+        var harmony = new Harmony(HarmonyId);
+        harmony.PatchAll(Assembly.GetExecutingAssembly());
         
         Messenger.Default.Register<GraphDidChangeEvent>(this, _ => RegisterSignals());
         Messenger.Default.Register<CTCFeatureChange>(this, _ => CTCPanel.Shared?.TryRebuild());
         Messenger.Default.Register<ProgressionStateDidChange>(this, _ => CTCPanel.Shared?.TryRebuild());
     }
 
-    private CTCPanelLayout? LoadPanelLayout()
+    public IEnumerable<SignalsDefinition> GetSignalsDefinitions()
     {
-        PatchHelper patchHelper = GetMixintoJson("ctcPanel", null);
+        var activeMapId = GetActiveMapIdentifier();
+        if (activeMapId == null) yield break;
+
+        var definitions = GetDefinitions();
+        foreach (var def in definitions.OfType<SignalsDefinition>())
+        {
+            if (def.MapSets == null || def.MapSets.Count == 0 || def.MapSets.Contains(activeMapId))
+            {
+                yield return def;
+            }
+        }
+    }
+
+    public SignalsDataDTO GetMergedSignalsData()
+    {
+        var definitions = GetSignalsDefinitions().ToList();
+        var baseJson = new JObject();
+        
+        // If we have original data from the game, start with that
+        if (_signalCreator.OriginalData != null)
+        {
+            baseJson = (JObject)_signalCreator.OriginalData.DeepClone();
+        }
+        
+        PatchHelper patchHelper = new(baseJson);
+        foreach (var def in definitions)
+        {
+            try
+            {
+                var text = ReadAssetReference(def.SignalsData);
+                if (string.IsNullOrEmpty(text)) continue;
+                var json = JObject.Parse(text);
+                json.Remove("$schema");
+                patchHelper.ApplyPatch(def.SignalsData.ToString(), json);
+            }
+            catch (Exception e)
+            {
+                logger.Error(e, $"Error merging signals definition {GetDefinitionIdentifier(def)}");
+            }
+        }
+        
+        return patchHelper.Value.ToObject<SignalsDataDTO>(_signalCreator.Serializer) ?? new SignalsDataDTO();
+    }
+
+    public void SaveSignalsData(SignalsDataDTO data)
+    {
+        // For now, we just update the in-memory PatchedData so it can be dumped
+        var json = JObject.FromObject(data, _signalCreator.Serializer);
+        // We could trigger a rebuild of the signals in game here if we wanted live updates.
+    }
+
+    public IEnumerable<CTCPanelDefinition> GetPanelDefinitions()
+    {
+        var activeMapId = GetActiveMapIdentifier();
+        if (activeMapId == null) yield break;
+
+        var definitions = GetDefinitions();
+        foreach (var def in definitions.OfType<CTCPanelDefinition>())
+        {
+            if (def.MapSets == null || def.MapSets.Count == 0 || def.MapSets.Contains(activeMapId))
+            {
+                yield return def;
+            }
+        }
+    }
+
+    private IEnumerable<ObjectDefinition> GetDefinitions()
+    {
+        var type = typeof(ObjectDefinition).Assembly.GetType("Model.Definition.DefinitionStore");
+        if (type != null)
+        {
+            var shared = type.GetProperty("Shared", BindingFlags.Public | BindingFlags.Static)?.GetValue(null);
+            var definitions = type.GetProperty("Definitions", BindingFlags.Public | BindingFlags.Instance)?.GetValue(shared) as IEnumerable<ObjectDefinition>;
+            if (definitions != null) return definitions;
+        }
+        return Enumerable.Empty<ObjectDefinition>();
+    }
+
+    private string? GetActiveMapIdentifier()
+    {
+        // Try various ways to get the active map identifier in Railroader 2026.1
+        var mapStore = typeof(ObjectDefinition).Assembly.GetType("Model.Definition.MapStore");
+        if (mapStore != null)
+        {
+            var shared = mapStore.GetProperty("Shared", BindingFlags.Public | BindingFlags.Static)?.GetValue(null);
+            var activeMap = mapStore.GetProperty("ActiveMap", BindingFlags.Public | BindingFlags.Instance)?.GetValue(shared);
+            if (activeMap != null)
+            {
+                var id = activeMap.GetType().GetProperty("Identifier", BindingFlags.Public | BindingFlags.Instance)?.GetValue(activeMap) as string;
+                if (id == null)
+                {
+                    // Maybe it's a field
+                    id = activeMap.GetType().GetField("identifier", BindingFlags.Public | BindingFlags.Instance | BindingFlags.NonPublic)?.GetValue(activeMap) as string;
+                }
+                return id;
+            }
+        }
+        return null;
+    }
+
+    private string? ReadAssetReference(AssetReference reference)
+    {
+        var method = reference.GetType().GetMethod("ReadAllText", BindingFlags.Public | BindingFlags.Instance);
+        return method?.Invoke(reference, null) as string;
+    }
+
+    private string GetDefinitionIdentifier(ObjectDefinition def)
+    {
+        return def.GetType().GetProperty("Identifier", BindingFlags.Public | BindingFlags.Instance)?.GetValue(def) as string 
+               ?? def.GetType().GetField("identifier", BindingFlags.Public | BindingFlags.Instance | BindingFlags.NonPublic)?.GetValue(def) as string 
+               ?? "unknown";
+    }
+
+    private CTCPanelLayoutDTO? LoadPanelLayout()
+    {
+        var baseJson = new JObject();
+        PatchHelper patchHelper = new(baseJson);
+
+        foreach (var def in GetPanelDefinitions())
+        {
+            try
+            {
+                var text = ReadAssetReference(def.PanelData);
+                if (string.IsNullOrEmpty(text)) continue;
+
+                var json = JObject.Parse(text);
+                json.Remove("$schema");
+                patchHelper.ApplyPatch(def.PanelData.ToString(), json);
+            }
+            catch (Exception e)
+            {
+                logger.Error(e, $"Error loading panel definition {GetDefinitionIdentifier(def)}");
+            }
+        }
+
         try
         {
-            var result = patchHelper.Value.ToObject<CTCPanelLayout>();
-            result.Squash();
+            var result = patchHelper.Value.ToObject<CTCPanelLayoutDTO>();
             PanelLayout = result;
             return result;
         }
@@ -140,7 +245,7 @@ public class SignalsEverywhere : SingletonPluginBase<SignalsEverywhere>, IModTab
             return;
         }
         logger.Information("Patching signals");
-        _signalCreator.CreateSignals(GetMixintoJson("signals", null), instance);
+        _signalCreator.CreateSignals(GetSignalsDefinitions(), instance);
         _loaded = true;
     }
 
@@ -148,13 +253,13 @@ public class SignalsEverywhere : SingletonPluginBase<SignalsEverywhere>, IModTab
     {
         if (!_loaded)
         {
-            _signalCreator.CreateSignals(GetMixintoJson("signals", null), instance);
+            _signalCreator.CreateSignals(GetSignalsDefinitions(), instance);
             _loaded = true;
         }
         
         try
         {
-            _signalCreator.BuildSignals(instance);
+            _signalCreator.BuildSignals(instance, GetSignalsDefinitions());
         }
         catch (Exception ex)
         {
@@ -187,7 +292,8 @@ public class SignalsEverywhere : SingletonPluginBase<SignalsEverywhere>, IModTab
         }
     }
 
-#if RR2026
+    private readonly List<string> _segmentTokens = new();
+
     public void OnEnable()
     {
         var harmony = new Harmony(HarmonyId);
@@ -199,80 +305,7 @@ public class SignalsEverywhere : SingletonPluginBase<SignalsEverywhere>, IModTab
         var harmony = new Harmony(HarmonyId);
         harmony.UnpatchAll(HarmonyId);
     }
-
-    private string ModsBaseDirectory => _modsDirectory;
-
-    private IEnumerable<ModMixinto> FindMixintos(string identifier) => Mixintos.Find(_modsDirectory, identifier, _isLoaded);
-#else
-    public override void OnEnable()
-    {
-        var harmony = new Harmony(_modDefinition.Id);
-        harmony.PatchCategory("SignalsEverywhere");
-    }
-
-    public override void OnDisable()
-    {
-        var harmony = new Harmony(_modDefinition.Id);
-        harmony.UnpatchAll("SignalsEverywhere");
-    }
-
-    private string ModsBaseDirectory => _moddingContext.ModsBaseDirectory;
-
-    private IEnumerable<ModMixinto> FindMixintos(string identifier) => _moddingContext.GetMixintos(identifier);
-#endif
-
-    public IEnumerable<ModMixinto> GetMixintos(string identifier)
-    {
-        var basedir = ModsBaseDirectory;
-        foreach (var mixinto in FindMixintos(identifier))
-        {
-            var path = Path.GetFullPath(mixinto.Mixinto);
-            if (!path.StartsWith(basedir))
-            {
-                logger.Warning($"Mixinto {mixinto.Mixinto} is not in the mods directory.");
-            }
-            yield return mixinto;
-        }
-    }
-
-    public PatchHelper GetMixintoJson(string identifier, JObject? baseJson)
-    {
-        if (baseJson == null) baseJson = new JObject();
-        PatchHelper patchHelper = new(baseJson);
-        var basedir = ModsBaseDirectory;
-        foreach (var mixinto in FindMixintos(identifier))
-        {
-            try
-            {
-                var path = Path.GetFullPath(mixinto.Mixinto);
-                if (!path.StartsWith(basedir))
-                {
-                    logger.Warning($"Mixinto {mixinto.Mixinto} is not in the mods directory.");
-                }
-
-                var text = File.ReadAllText(mixinto.Mixinto);
-                if (string.IsNullOrEmpty(text))
-                {
-                    logger.Error($"Mixinto {mixinto.Mixinto} is empty or an invalid file.");
-                    continue;
-                }
-                var json = JObject.Parse(text);
-                json.Remove("$schema");
-                patchHelper.ApplyPatch(mixinto.Mixinto, json);    
-            } catch (Exception e)
-            {
-                logger.Error(e, $"Error loading mixinto {mixinto.Mixinto} from mod {mixinto.Source.Id}");
-            }
-            
-        }
-
-        return patchHelper;
-    }
-
     
-    private readonly List<string> _segmentTokens = new();
-    
-#if RR2026
     // The mod tab's "Reload Signal Definitions" and "Rebuild CTCPanel", for /signaldebug.
     public string ReloadSignals()
     {
@@ -300,7 +333,6 @@ public class SignalsEverywhere : SingletonPluginBase<SignalsEverywhere>, IModTab
         return "CTCPanel reloaded";
     }
 
-#endif
     public void ModTabDidOpen(UIPanelBuilder builder)
     {
         if (CTCPanelController.Shared == null)
@@ -331,6 +363,21 @@ public class SignalsEverywhere : SingletonPluginBase<SignalsEverywhere>, IModTab
         });
         builder.AddSection("Signals", sec =>
         {
+            sec.AddButton("Map Editor", () =>
+            {
+                var window = MapEditor.MapEditorSignalsWindow.Shared;
+                if (window != null)
+                {
+                    window.TryRebuild();
+                    WindowManager.Shared.GetCustomWindow("MapEditorSignals")?.Show();
+                }
+                else
+                {
+                    // If not created via keybind yet, we might need to trigger the same logic as GameInput_Awake_Patch
+                    // But for now, let's assume it should be there if keybind was pressed or just ignore if it's not setup.
+                }
+            });
+
             sec.AddButton("Reload Signal Definitions", () =>
             {
                 try

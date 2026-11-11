@@ -1,8 +1,8 @@
 {
   "identifier": "joo/signals-everywhere",
-  "version": "1.4.0",
+  "version": "$(AssemblyVersion)",
   "name": "SignalsEverywhere",
-  "author": "Joo",
+  "author": "Joo200",
   "description": "Adds CTC signals, interlockings and panel controls from mods' signal data.",
   "assemblies": ["SignalsEverywhere.dll"],
   "dependencies": {

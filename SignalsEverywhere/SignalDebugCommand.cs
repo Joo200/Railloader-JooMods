@@ -2,11 +2,11 @@ using System.Reflection;
 using HarmonyLib;
 using UI.Console;
 
-namespace SignalsEverywhere.Rr2026;
+namespace SignalsEverywhere;
 
-// Railroader 2026.1's console finds commands by attribute in the game's own assembly only; SignalsEverywhere's are
-// registered when the console starts (below). /signaldebug runs the Legacy debug command (dump signals|panel,
-// distances), plus the mod tab's buttons, as the game has no mod tabs: reload (signal definitions) and rebuild-panel.
+// Railroader's console finds commands by attribute in the game's own assembly only; SignalsEverywhere's are
+// registered when the console starts (below). /signaldebug runs the debug command (dump signals|panel,
+// distances), plus the mod tab's buttons: reload (signal definitions) and rebuild-panel.
 [ConsoleCommandHandler("/signaldebug", "SignalsEverywhere: dump, reload signals, rebuild the CTC panel")]
 public class SignalDebugCommand
 {

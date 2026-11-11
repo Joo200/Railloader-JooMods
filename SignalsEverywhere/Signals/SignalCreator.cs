@@ -2,19 +2,23 @@
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Reflection;
 using HarmonyLib;
-using Helpers;
+using Model.Definition;
+using Model.Definition.Data;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Converters;
 using Newtonsoft.Json.Linq;
 using Newtonsoft.Json.Serialization;
+using SignalsEverywhere.Data;
 using SignalsEverywhere.Patching;
+using SignalsEverywhere.Signals;
 using Track;
 using Track.Signals;
 using UnityEngine;
 using Object = UnityEngine.Object;
 
-namespace SignalsEverywhere.Signals;
+namespace SignalsEverywhere;
 
 public class SignalCreator
 {
@@ -36,39 +40,63 @@ public class SignalCreator
         caseNamingStrategy.ProcessDictionaryKeys = false;
         contractResolver.NamingStrategy = caseNamingStrategy;
         serializerSettings.ContractResolver = contractResolver;
-        serializerSettings.Converters = new List<JsonConverter>(2)
+        serializerSettings.Converters = new List<JsonConverter>(1)
         {
-            new Vector3Converter(),
             new StringEnumConverter()
         };
         Serializer = JsonSerializer.CreateDefault(serializerSettings);
     }
 
-    public void CreateSignals(PatchHelper mergedJson, CTCPanelController instance)
+    private string? ReadAssetReference(AssetReference reference)
     {
-        List<string> keys = mergedJson.Value.Properties().Select(p => p.Name).ToList();
+        var method = reference.GetType().GetMethod("ReadAllText", BindingFlags.Public | BindingFlags.Instance);
+        return method?.Invoke(reference, null) as string;
+    }
+
+    private string GetDefinitionIdentifier(ObjectDefinition def)
+    {
+        return def.GetType().GetProperty("Identifier", BindingFlags.Public | BindingFlags.Instance)?.GetValue(def) as string 
+               ?? def.GetType().GetField("identifier", BindingFlags.Public | BindingFlags.Instance | BindingFlags.NonPublic)?.GetValue(def) as string 
+               ?? "unknown";
+    }
+
+    public void CreateSignals(IEnumerable<SignalsDefinition> definitions, CTCPanelController instance)
+    {
         Transform? root = GetCtcRoot(instance);
         if (root == null)
         {
             logger.Error("Couldn't find CTC root");
             return;
         }
-        // var jsonRoot = Deserialize(root);
-        foreach (var section in keys)
+
+        foreach (var def in definitions)
         {
-            var old = root.Find(section + " Module");
-            if (old != null)
+            try
             {
-                if (old.gameObject.GetComponent<CTCMapFeatureTarget>() == null)
-                    old.gameObject.AddComponent<CTCMapFeatureTarget>();
-                logger.Debug($"Found existing feature target '{section} Module'");
+                var text = ReadAssetReference(def.SignalsData);
+                if (string.IsNullOrEmpty(text)) continue;
+                var json = JObject.Parse(text);
+                foreach (var section in json.Properties())
+                {
+                    var old = root.Find(section.Name + " Module");
+                    if (old != null)
+                    {
+                        if (old.gameObject.GetComponent<CTCMapFeatureTarget>() == null)
+                            old.gameObject.AddComponent<CTCMapFeatureTarget>();
+                        logger.Debug($"Found existing feature target '{section.Name} Module'");
+                    }
+                    else
+                    {
+                        GameObject go = new GameObject(section.Name + " Module");
+                        go.transform.SetParent(root, false);
+                        go.AddComponent<CTCMapFeatureTarget>();
+                        logger.Debug($"Creating feature target '{section.Name} Module'");
+                    }
+                }
             }
-            else
+            catch (Exception e)
             {
-                GameObject go = new GameObject(section + " Module");
-                go.transform.SetParent(root, false);
-                go.AddComponent<CTCMapFeatureTarget>();
-                logger.Debug($"Creating feature target '{section} Module'");
+                logger.Error(e, $"Error loading signals definition {GetDefinitionIdentifier(def)}");
             }
         }
     }
@@ -99,20 +127,12 @@ public class SignalCreator
             ctx.Interlockings[interlocking.id] = interlocking;
 
         ctx.NodesById = new();
-#if RR2026
         // Track nodes and segments are plain objects in Railroader 2026.1, held by the graph.
         foreach (TrackNode node in Graph.Shared.Nodes)
             ctx.NodesById[node.id] = node;
         ctx.SegmentsById = new();
         foreach (TrackSegment segment in Graph.Shared.AllSegments)
             ctx.SegmentsById[segment.id] = segment;
-#else
-        foreach (TrackNode node in Object.FindObjectsByType<TrackNode>(FindObjectsInactive.Include, FindObjectsSortMode.None))
-            ctx.NodesById[node.id] = node;
-        ctx.SegmentsById = new();
-        foreach (TrackSegment segment in Object.FindObjectsByType<TrackSegment>(FindObjectsInactive.Include, FindObjectsSortMode.None))
-            ctx.SegmentsById[segment.id] = segment;
-#endif
         ctx.SpansById = new();
         foreach (TrackSpan span in Object.FindObjectsByType<TrackSpan>(FindObjectsInactive.Include, FindObjectsSortMode.None))
             if (span.id != null)   // spans other mods create without an id (they can't be named in signal data anyway)
@@ -135,22 +155,85 @@ public class SignalCreator
     public JObject Deserialize(Transform root)
     {
         SplitModules(root);
-        Dictionary<string, Dictionary<string, SerializedCTCModule>> features = new();
+        SignalsDataDTO signalsData = new();
         foreach (var featureTarget in root.GetComponentsInChildren<CTCMapFeatureTarget>(true))
         {
-            var name = featureTarget.gameObject.name.Replace(" Module", "");
-            logger.Debug($"Found feature target: {name}");
-            Dictionary<string, SerializedCTCModule> modules = new();
+            var sectionName = featureTarget.gameObject.name.Replace(" Module", "");
+            logger.Debug($"Found feature target: {sectionName}");
+            Dictionary<string, ModuleDTO> modules = new();
             for (int i = 0; i < featureTarget.transform.childCount; i++)
             {
-                logger.Debug($"Deserializing module {featureTarget.transform.GetChild(i).name}");
                 var dir = featureTarget.transform.GetChild(i);
-                modules.Add(dir.name, new SerializedCTCModule(dir.gameObject));
+                logger.Debug($"Deserializing module {dir.name}");
+                
+                var serializedModule = new SerializedCTCModule(dir.gameObject);
+                
+                ModuleDTO moduleDto = new()
+                {
+                    Blocks = serializedModule.Blocks.ToDictionary(b => b.Key, b => new BlockDTO { Locations = b.Value.Spans }),
+                    AutoSignals = serializedModule.AutoSignals.ToDictionary(s => s.Key, s => new AutoSignalDTO
+                    {
+                        ModelType = s.Value.ModelType,
+                        HeadConfiguration = s.Value.HeadConfiguration.ToString(),
+                        Direction = s.Value.Direction.ToString(),
+                        Location = s.Value.Location,
+                        LeftSide = s.Value.LeftSide,
+                        Offset = s.Value.Offset,
+                        Blocks = s.Value.Blocks,
+                        InterlockingRouteMapping = s.Value.InterlockingRouteMapping
+                    }),
+                    PredicateSignals = serializedModule.PredicateSignals.ToDictionary(s => s.Key, s => new PredicateSignalDTO
+                    {
+                        ModelType = s.Value.ModelType,
+                        HeadConfiguration = s.Value.HeadConfiguration.ToString(),
+                        Direction = s.Value.Direction.ToString(),
+                        Location = s.Value.Location,
+                        LeftSide = s.Value.LeftSide,
+                        Offset = s.Value.Offset,
+                        Heads = s.Value.Heads
+                    })
+                };
+                
+                if (serializedModule.Interlocking != null)
+                {
+                    moduleDto.Interlocking = new InterlockingDTO
+                    {
+                        DisplayName = serializedModule.Interlocking.DisplayName,
+                        SwitchSets = serializedModule.Interlocking.SwitchSets,
+                        Outlets = serializedModule.Interlocking.Outlets,
+                        Routes = serializedModule.Interlocking.Routes
+                    };
+                }
+                
+                if (serializedModule.Intermediate != null)
+                {
+                    moduleDto.Intermediate = new IntermediateDTO
+                    {
+                        Blocks = serializedModule.Intermediate.Blocks,
+                        Signals = serializedModule.Intermediate.Signals,
+                        SignalLeft = serializedModule.Intermediate.SignalLeft,
+                        SignalRight = serializedModule.Intermediate.SignalRight
+                    };
+                }
+                
+                if (serializedModule.Crossover != null)
+                {
+                    moduleDto.Crossover = new CrossoverDTO
+                    {
+                        DisplayName = serializedModule.Crossover.DisplayName,
+                        SwitchSets = serializedModule.Crossover.SwitchSets,
+                        Outlets = serializedModule.Crossover.Outlets,
+                        Routes = serializedModule.Crossover.Routes,
+                        SignalGroups = serializedModule.Crossover.SignalGroups
+                    };
+                }
+                
+                modules.Add(dir.name, moduleDto);
             }
-            features.Add(name, modules);
+            signalsData.Signals.Add(sectionName, modules);
         }
-        logger.Information($"Deserialized {features.Count} features with {features.Sum(f => f.Value.Count)} modules");
-        return JObject.FromObject(features, Serializer);
+        logger.Information($"Deserialized {signalsData.Signals.Count} features with {signalsData.Signals.Sum(f => f.Value.Count)} modules");
+        return JObject.FromObject(signalsData, Serializer);
     }
 
     // A module only holds one interlocking. Some modules contain more than one (e.g. AJ has aj-e and aj-w as
@@ -201,7 +284,7 @@ public class SignalCreator
         }
     }
 
-    public void BuildSignals(CTCPanelController instance)
+    public void BuildSignals(CTCPanelController instance, IEnumerable<SignalsDefinition> definitions)
     {
         Transform? root = GetCtcRoot(instance);
         if (root == null)
@@ -219,15 +302,34 @@ public class SignalCreator
             logger.Information("Reusing original signals data");
             SplitModules(root);
         }
-        var patched = SignalsEverywhere.Shared.GetMixintoJson("signals", OriginalData);
+        
+        var baseJson = (JObject)OriginalData.DeepClone();
+        PatchHelper patchHelper = new(baseJson);
 
-        PatchedData = patched.Value;
-        var ctx = CreateContext(patched.TouchedByPath);
+        foreach (var def in definitions)
+        {
+            try
+            {
+                var text = ReadAssetReference(def.SignalsData);
+                if (string.IsNullOrEmpty(text)) continue;
+
+                var json = JObject.Parse(text);
+                json.Remove("$schema");
+                patchHelper.ApplyPatch(def.SignalsData.ToString(), json);
+            }
+            catch (Exception e)
+            {
+                logger.Error(e, $"Error loading signals definition {GetDefinitionIdentifier(def)}");
+            }
+        }
+
+        PatchedData = patchHelper.Value;
+        var ctx = CreateContext(patchHelper.TouchedByPath);
         
         List<GameObject> gos = new();
 
-        var result = patched.Value.ToObject<Dictionary<string, Dictionary<string, SerializedCTCModule>>>();
-        if (result == null)
+        var signalsData = patchHelper.Value.ToObject<SignalsDataDTO>();
+        if (signalsData == null)
             throw new Exception("Couldn't deserialize signals");
         
         // TODO: This is some ugly and wonky implementation. But it's needed.
@@ -239,7 +341,7 @@ public class SignalCreator
         else
             logger.Warning("Couldn't find triple prefab for triple signal");
         
-        foreach (var section in result)
+        foreach (var section in signalsData.Signals)
         {
             var go = root.Find(section.Key + " Module");
             if (go == null)
@@ -251,20 +353,20 @@ public class SignalCreator
             {
                 if (ctx.ElementModified(section.Key + "." + module.Key))
                 {
-                    var resultGo = CreateModule(go, ctx, module.Key, module.Value, section.Key + "." + module.Key);
+                    var resultGo = CreateModule(go, ctx, module.Key, new SerializedCTCModule(module.Value), section.Key + "." + module.Key);
                     if (resultGo != null)
                         gos.Add(resultGo);
                 }
             }
         }
 
-        foreach (var section in result)
+        foreach (var section in signalsData.Signals)
         {
             foreach (var module in section.Value)
             {
                 if (module.Value != null)
                 {
-                    module.Value.Finalize(ctx, section.Key + "." + module.Key);
+                    new SerializedCTCModule(module.Value).Finalize(ctx, section.Key + "." + module.Key);
                 }
             }
         }

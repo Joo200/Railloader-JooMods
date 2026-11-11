@@ -1,12 +1,17 @@
 ﻿using System;
 using System.Linq;
 using Game;
+using Game.MapEditor;
+using GPUInstancerPro;
 using HarmonyLib;
 using Network.Messages;
 using UI;
 using Serilog;
+using SignalsEverywhere.Data;
+using SignalsEverywhere.MapEditor;
 using SignalsEverywhere.Panel;
 using UI.Common;
+using UI.Windows;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
@@ -61,6 +66,12 @@ public static class GameInput_Awake_Patch
     {
         if (GameInput.MovementInputEnabled)
         {
+            if (IsMapEditorActive())
+            {
+                ToggleMapEditor();
+                return;
+            }
+
             if (CTCPanel.Shared != null)
             {
                 Log.ForContext<SignalsEverywhere>().Information("CTC Panel toggled");
@@ -71,7 +82,30 @@ public static class GameInput_Awake_Patch
                 Alert alert = new Alert(AlertStyle.Toast, AlertLevel.Error, "Requires activated CTC Feature", TimeWeather.Now.TotalSeconds);
                 WindowManager.Shared.Present(alert);
             }
-            
         }
+    }
+
+
+    private static void ToggleMapEditor()
+    {
+        var window = MapEditorSignalsWindow.Shared;
+        if (window == null)
+        {
+            window = WindowManager.Shared.CreateWindowWithComponent<MapEditorSignalsWindow>(w =>
+            {
+                // The window identifier will be based on the component type if not specified, 
+                // but MapEditorSignalsWindow returns "MapEditorSignals" in its Identifier property.
+            });
+        }
+
+        if (window != null)
+        {
+            WindowManager.Shared.ToggleWindow(window.Identifier);
+        }
+    }
+
+    private static bool IsMapEditorActive()
+    {
+        return MapEditorController.Shared != null;
     }
 }

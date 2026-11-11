@@ -6,10 +6,9 @@ using Track.Signals;
 using UI.Builder;
 using UnityEngine.UI;
 
-namespace SignalsEverywhere.Rr2026;
+namespace SignalsEverywhere;
 
-// Members Railroader 2026.1 renamed or dropped, added back as C# 14 extension members so the code that uses them reads
-// as it does for Legacy.
+// Members Railroader renamed or dropped, added back as C# 14 extension members.
 internal static class Compat2026
 {
     extension(TrainController trainController)

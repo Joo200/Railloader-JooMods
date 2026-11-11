@@ -4,7 +4,7 @@ using Game.Events;
 
 namespace GalaSoft.MvvmLight.Messaging;
 
-// SignalsEverywhere on Railroader 2026.1: the game's EventBus in place of MVVM Light's Messenger (gone in Railroader 2026.1): subscriptions are kept per
+// SignalsEverywhere: the game's EventBus in place of MVVM Light's Messenger: subscriptions are kept per
 // recipient so Unregister can drop them all.
 public class Messenger
 {

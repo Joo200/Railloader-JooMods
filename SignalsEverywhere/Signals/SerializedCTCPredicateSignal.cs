@@ -1,6 +1,8 @@
-﻿using System.Collections.Generic;
+﻿using System;
+using System.Collections.Generic;
 using System.Linq;
 using Serilog;
+using SignalsEverywhere.Data;
 using StrangeCustoms.Tracks;
 using Track;
 using Track.Signals;
@@ -11,94 +13,36 @@ namespace SignalsEverywhere.Signals;
 
 public class SerializedCTCPredicateSignal : SerializedCTCSignal
 {
-    public struct HeadPredicates
-    {
-        public List<Predicate> Predicates { get; set; }
-        public string? NextCtcSignal { get; set; }
-        
-        public HeadPredicates() {}
-
-        public HeadPredicates(CTCPredicateSignal.HeadPredicates predicates)
-        {
-            Predicates = predicates.predicates.Select(p => new Predicate(p)).ToList();
-            NextCtcSignal = predicates.nextSignal?.id;
-        }
-        
-        public CTCPredicateSignal.HeadPredicates Apply(CTCPatchingContext ctx, CTCPredicateSignalCrossoverExtension.HeadCrossoverPredicates? extensionHeads)
-        {
-            CTCPredicateSignal.HeadPredicates headPredicates = new();
-            headPredicates.predicates = new();
-            foreach (var predicate in Predicates)
-            {
-                headPredicates.predicates.Add(predicate.Apply(ctx, extensionHeads));
-            }
-            headPredicates.nextSignal = ctx.GetSignal(NextCtcSignal);
-            return headPredicates;
-        }
-    }
-
-    public struct Predicate
-    {
-        public CTCPredicateSignal.PredicateType Type { get; set; }
-        public string? SwitchNode { get; set; }
-        public SwitchSetting? SwitchSetting { get; set; }
-        public List<string>? Blocks { get; set; }
-        public string? Interlocking { get; set; }
-        public SignalDirection? Direction { get; set; }
-        public string? CrossoverGroup { get; set; }
-        
-        public Predicate() {}
-
-        public Predicate(CTCPredicateSignal.Predicate predicate)
-        {
-            Type = predicate.type;
-            SwitchNode = predicate.switchNode?.id;
-            SwitchSetting = predicate.switchSetting;
-            Blocks = predicate.blocks?.Select(b => b.id).ToList();
-            Interlocking = predicate.interlocking?.id;
-            Direction = predicate.direction;
-        }
-
-        public CTCPredicateSignal.Predicate? Apply(CTCPatchingContext ctx, CTCPredicateSignalCrossoverExtension.HeadCrossoverPredicates? extensionHeads)
-        {
-            CTCPredicateSignal.Predicate predicate = new CTCPredicateSignal.Predicate();
-            predicate.type = Type;
-            predicate.switchNode = SwitchNode != null ? Graph.Shared.GetNode(SwitchNode) : null;
-            predicate.switchSetting = SwitchSetting ?? Track.Signals.SwitchSetting.Normal;
-            predicate.blocks = ctx.GetBlocks(Blocks);
-            predicate.interlocking = Interlocking != null ? ctx.Interlockings[Interlocking] : null;
-            predicate.direction = Direction ?? SignalDirection.Left;
-            
-            if (extensionHeads != null)
-            {
-                extensionHeads.predicates.Add(new CTCPredicateSignalCrossoverExtension.CrossoverPredicate
-                {
-                    original = predicate,
-                    crossoverGroupId = CrossoverGroup ?? ""
-                });
-            }
-            
-            return predicate;
-        }
-    }
-    
-    public List<HeadPredicates> Heads { get; set; }
+    public List<HeadPredicatesDTO> Heads { get; set; } = new();
 
     public SerializedCTCPredicateSignal() {}
     
     public SerializedCTCPredicateSignal(CTCPredicateSignal signal) : base(signal)
     {
-        Heads = signal.heads.Select(h => new HeadPredicates(h)).ToList();
+        Heads = signal.heads.Select(h => new HeadPredicatesDTO
+        {
+            NextCtcSignal = h.nextSignal?.id,
+            Predicates = h.predicates.Select(p => new PredicateDTO
+            {
+                Type = p.type.ToString(),
+                SwitchNode = p.switchNode?.id,
+                SwitchSetting = p.switchSetting.ToString(),
+                Blocks = p.blocks?.Select(b => b.id).ToList(),
+                Interlocking = p.interlocking?.id,
+                Direction = p.direction.ToString()
+            }).ToList()
+        }).ToList();
     }
 
     public void CreateFor(GameObject parent, CTCPatchingContext ctx)
     {
         GameObject prefab = SignalPrefabStore.Shared.GetSignalType(ModelType, HeadConfiguration);
-        CTCPredicateSignal signal = Object.Instantiate(prefab, parent.transform, false).AddComponent<CTCPredicateSignal>();
+        CTCPredicateSignal signal = UnityEngine.Object.Instantiate(prefab, parent.transform, false).AddComponent<CTCPredicateSignal>();
 
         if (!signal)
         {
-            throw new SCPatchingException("Unable to instantiate new signal");
+            ctx.Logger.Warning("Unable to instantiate new signal on " + parent.name);
+            return;
         }
         base.ApplyTo(signal, ctx);
         ApplyTo(signal, ctx);
@@ -118,18 +62,54 @@ public class SerializedCTCPredicateSignal : SerializedCTCSignal
         extension?.heads.Clear();
         
         signal.heads = new();
-        foreach (var head in Heads)
+        foreach (var headDto in Heads)
         {
+            CTCPredicateSignalCrossoverExtension.HeadCrossoverPredicates? extensionHeads = null;
             if (extension != null)
             {
-                var extensionHeads = new CTCPredicateSignalCrossoverExtension.HeadCrossoverPredicates();
+                extensionHeads = new CTCPredicateSignalCrossoverExtension.HeadCrossoverPredicates();
                 extension.heads.Add(extensionHeads);
-                signal.heads.Add(head.Apply(ctx, extensionHeads));
             }
-            else
+            
+            CTCPredicateSignal.HeadPredicates headPredicates = new();
+            headPredicates.predicates = new();
+            foreach (var predicateDto in headDto.Predicates)
             {
-                signal.heads.Add(head.Apply(ctx, null));
+                var predicate = ApplyPredicate(predicateDto, ctx, extensionHeads);
+                if (predicate != null)
+                    headPredicates.predicates.Add(predicate);
             }
+            headPredicates.nextSignal = ctx.GetSignal(headDto.NextCtcSignal);
+            signal.heads.Add(headPredicates);
         }
+    }
+
+    private CTCPredicateSignal.Predicate? ApplyPredicate(PredicateDTO dto, CTCPatchingContext ctx, CTCPredicateSignalCrossoverExtension.HeadCrossoverPredicates? extensionHeads)
+    {
+        CTCPredicateSignal.Predicate predicate = new CTCPredicateSignal.Predicate();
+        if (Enum.TryParse<CTCPredicateSignal.PredicateType>(dto.Type, out var type))
+            predicate.type = type;
+        
+        predicate.switchNode = dto.SwitchNode != null ? Graph.Shared.GetNode(dto.SwitchNode) : null;
+        
+        if (Enum.TryParse<Track.Signals.SwitchSetting>(dto.SwitchSetting ?? "Normal", out var setting))
+            predicate.switchSetting = setting;
+        
+        predicate.blocks = ctx.GetBlocks(dto.Blocks);
+        predicate.interlocking = dto.Interlocking != null && ctx.Interlockings.TryGetValue(dto.Interlocking, out var interlocking) ? interlocking : null;
+        
+        if (Enum.TryParse<SignalDirection>(dto.Direction ?? "Left", out var dir))
+            predicate.direction = dir;
+        
+        if (extensionHeads != null)
+        {
+            extensionHeads.predicates.Add(new CTCPredicateSignalCrossoverExtension.CrossoverPredicate
+            {
+                original = predicate,
+                crossoverGroupId = dto.CrossoverGroup ?? ""
+            });
+        }
+        
+        return predicate;
     }
 }

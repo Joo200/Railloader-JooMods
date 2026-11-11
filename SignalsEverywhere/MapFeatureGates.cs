@@ -4,16 +4,16 @@ using System.IO;
 using System.Linq;
 using Game.Progression;
 using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
 using UnityEngine;
 
-namespace SignalsEverywhere.Rr2026;
+namespace SignalsEverywhere;
 
 // Ties SignalsEverywhere modules to a map feature (their own signal milestone), so they stay off until it is bought.
 // Signal mods declare it in a map-feature-gates.json in their own folder:
 //   { "gates": [ { "mapFeature": "signals-alarka", "fallbackMapFeature": "alarka", "feature": "BK-AJ-HW",
 //                  "modules": [ "CN-W", ... ] } ] }
 //
-// From Tetz's SignalsEverywhere Fixes (on Legacy it reads the gates; on Railroader 2026.1 SignalsEverywhere does):
 // gates are read from the folders of the mods the game has loaded.
 //
 // fallbackMapFeature is used instead when the running progression has no milestone that unlocks mapFeature (a start
@@ -52,12 +52,16 @@ internal static class MapFeatureGates
         foreach (string directory in Directory.GetDirectories(modsDirectory))
         {
             string path = Path.Combine(directory, "map-feature-gates.json");
-            if (!File.Exists(path) || !Mixintos.IsLoadedMod(directory, isLoaded))
-            {
-                continue;
-            }
             try
             {
+                if (!File.Exists(path)) continue;
+
+                // Simple check for Info.json and isLoaded
+                string infoPath = Path.Combine(directory, "Info.json");
+                if (!File.Exists(infoPath)) continue;
+                string id = (string)JObject.Parse(File.ReadAllText(infoPath))["identifier"];
+                if (string.IsNullOrEmpty(id) || !isLoaded(id)) continue;
+
                 string source = Path.GetFileName(directory);
                 foreach (Gate gate in JsonConvert.DeserializeObject<Config>(File.ReadAllText(path))?.Gates ?? new List<Gate>())
                 {

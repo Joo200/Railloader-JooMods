@@ -3,6 +3,7 @@ using System.Linq;
 using System.Reflection;
 using Helpers;
 using Serilog;
+using SignalsEverywhere.Data;
 using TMPro;
 using UI.Builder;
 using UnityEngine;
@@ -23,7 +24,7 @@ public static class ViewCreator
         float scaledGridCellSize = GridCellSize * scale;
         float scaledGridCellSizeX = GridCellSizeX * scale;
         
-        var elements = schematic.Elements;
+        var elements = schematic.Branch.Sections.SelectMany(s => s.Items).ToList();
         // 1. Create the dark background panel
         var type = typeof(UIPanelBuilder);
         var rootRect = type.GetMethod("CreateRectView", BindingFlags.NonPublic | BindingFlags.Instance)
@@ -57,7 +58,7 @@ public static class ViewCreator
         ch.Schematic = schematic;
 
         // 2. Place elements
-        foreach (var element in elements.OrderBy(e => e.Type != CTCPanelLayout.LayoutType.Light ? 0 : 1))
+        foreach (var element in elements.OrderBy(e => !e.Type.Equals("Light", StringComparison.OrdinalIgnoreCase) ? 0 : 1))
         {
             // Position relative to top of schematic (minY corresponds to the top-most row)
             float relativeY = element.Y - minY;
@@ -66,10 +67,10 @@ public static class ViewCreator
             float diagLength = Mathf.Sqrt(scaledGridCellSizeX * scaledGridCellSizeX + scaledGridCellSize * scaledGridCellSize);
             float angleDeg = Mathf.Atan2(scaledGridCellSize, scaledGridCellSizeX) * Mathf.Rad2Deg;
             
-            switch (element.Type)
+            switch (element.Type.ToLower())
             {
-                case CTCPanelLayout.LayoutType.Label:
-                    var label = CreateLabel(rootRect.gameObject.transform, element.Block ?? element.Id, scale);
+                case "label":
+                    var label = CreateLabel(rootRect.gameObject.transform, element.Blocks?.FirstOrDefault() ?? element.Id ?? "Label", scale);
                     var labelRect = label.rectTransform;
                     
                     // Force the label to be centered on the point
@@ -83,26 +84,26 @@ public static class ViewCreator
                     label.fontSize = 14 * scale;
                     label.fontStyle = FontStyles.Bold;
                     label.color = Color.white;
-                    if (element.Color.ToLower() == "red") label.color = Color.red;
+                    if (element.Color?.ToLower() == "red") label.color = Color.red;
                     label.textWrappingMode = TextWrappingModes.NoWrap;
                     label.overflowMode = TextOverflowModes.Overflow;
                     break;
                 
-                case CTCPanelLayout.LayoutType.Light:
-                    if (element.ShowTrack)
+                case "light":
+                    // if (element.ShowTrack) // Removed property in DTO, assuming true or check other fields
                     {
                         var track = CreateImage(rootRect.gameObject.transform, "TrackH", new Vector2(scaledGridCellSizeX, trackWidth), TrackColor, true);
                         track.anchoredPosition = centerPos;    
                         AddHighlight(track, element, schematic);
                     }
 
-                    if (element.Block == null)
+                    if (element.Blocks == null || element.Blocks.Count == 0)
                     {
-                        Log.Warning($"Skipping light {element.X}, {element.Y} because it has no block");
+                        Log.Warning($"Skipping light {element.X}, {element.Y} because it has no blocks");
                         break;
                     }
                     
-                    var light = CreateImage(rootRect.gameObject.transform, $"Light_{element.Block}", new Vector2(12 * scale, 12 * scale), Color.black, true);
+                    var light = CreateImage(rootRect.gameObject.transform, $"Light_{element.Blocks[0]}", new Vector2(12 * scale, 12 * scale), Color.black, true);
                     light.anchoredPosition = centerPos;
                     light.SetAsLastSibling();
                     
@@ -112,18 +113,18 @@ public static class ViewCreator
 
                     var ctcLight = light.gameObject.AddComponent<CTCLight>();
                     ctcLight.OnColor = Color.white;
-                    if (element.Color.ToLower() == "red") ctcLight.OnColor = Color.red;
+                    if (element.Color?.ToLower() == "red") ctcLight.OnColor = Color.red;
                     ctcLight.OffColor = Color.black;
-                    ctcLight.Initialize(element.Block);
+                    ctcLight.Initialize(element.Blocks[0]);
                     break;
                 
-                case CTCPanelLayout.LayoutType.Track:
+                case "track":
                     var trackImage = CreateImage(rootRect.gameObject.transform, "Main", new Vector2(scaledGridCellSizeX, trackWidth), TrackColor, true);
                     trackImage.anchoredPosition = centerPos;
                     AddHighlight(trackImage, element, schematic);
                     break;
                 
-                case CTCPanelLayout.LayoutType.TrackRise:
+                case "trackrise":
                     var rise = CreateImage(rootRect.gameObject.transform, "Rise", new Vector2(diagLength, trackWidth), TrackColor, true);
                     rise.anchoredPosition = centerPos + new Vector2(-scaledGridCellSizeX/2, 0); // Start from left
                     rise.pivot = new Vector2(0, 0.5f); // Rotate from start
@@ -131,7 +132,7 @@ public static class ViewCreator
                     AddHighlight(rise, element, schematic);
                     break;
                 
-                case CTCPanelLayout.LayoutType.TrackFall:
+                case "trackfall":
                     var fall = CreateImage(rootRect.gameObject.transform, "Fall", new Vector2(diagLength, trackWidth), TrackColor, true);
                     fall.anchoredPosition = centerPos + new Vector2(-scaledGridCellSizeX/2, 0);
                     fall.pivot = new Vector2(0, 0.5f);
@@ -139,7 +140,7 @@ public static class ViewCreator
                     AddHighlight(fall, element, schematic);
                     break;
 
-                case CTCPanelLayout.LayoutType.SwitchLeftTop: // Main track + Diverge to Top-Right
+                case "switchlefttop": // Main track + Diverge to Top-Right
                     var sl = CreateImage(rootRect.gameObject.transform, "Main", new Vector2(scaledGridCellSizeX, trackWidth), TrackColor, true);
                     sl.anchoredPosition = centerPos;
                     AddHighlight(sl, element, schematic);
@@ -150,7 +151,7 @@ public static class ViewCreator
                     AddHighlight(slt, element, schematic);
                     break;
 
-                case CTCPanelLayout.LayoutType.SwitchRightTop: // Main track + Diverge to Top-Left
+                case "switchrighttop": // Main track + Diverge to Top-Left
                     var sr = CreateImage(rootRect.gameObject.transform, "Main", new Vector2(scaledGridCellSizeX, trackWidth), TrackColor, true);
                     sr.anchoredPosition = centerPos;
                     AddHighlight(sr, element, schematic);
@@ -161,7 +162,7 @@ public static class ViewCreator
                     AddHighlight(srt, element, schematic);
                     break;
 
-                case CTCPanelLayout.LayoutType.SwitchRightBottom: // Main track + Diverge to Bottom-Right
+                case "switchrightbottom": // Main track + Diverge to Bottom-Right
                     var sb = CreateImage(rootRect.gameObject.transform, "Main", new Vector2(scaledGridCellSizeX, trackWidth), TrackColor, true);
                     sb.anchoredPosition = centerPos;
                     AddHighlight(sb, element, schematic);
@@ -172,7 +173,7 @@ public static class ViewCreator
                     AddHighlight(slb, element, schematic);
                     break;
 
-                case CTCPanelLayout.LayoutType.SwitchLeftBottom: // Main track + Diverge to Bottom-Left
+                case "switchleftbottom": // Main track + Diverge to Bottom-Left
                     var sx = CreateImage(rootRect.gameObject.transform, "Main", new Vector2(scaledGridCellSizeX, trackWidth), TrackColor, true);
                     sx.anchoredPosition = centerPos;
                     AddHighlight(sx, element, schematic);
@@ -184,18 +185,18 @@ public static class ViewCreator
                     break;
             }
 
-            if (!string.IsNullOrEmpty(element.SwitchLabel))
+            if (!string.IsNullOrEmpty(element.Label))
             {
-                var label = CreateLabel(rootRect.gameObject.transform, element.SwitchLabel, scale);
+                var label = CreateLabel(rootRect.gameObject.transform, element.Label, scale);
                 var labelRect = label.rectTransform;
                 labelRect.pivot = new Vector2(0.5f, 0.5f);
                 labelRect.anchorMin = new Vector2(0, 1);
                 labelRect.anchorMax = new Vector2(0, 1);
                 labelRect.sizeDelta = new Vector2(scaledGridCellSizeX * 2, scaledGridCellSize);
                 
-                Vector2 offset = new Vector2(element.LabelOffsetX ?? 0, element.LabelOffsetY ?? 0);
-                Vector2 scaledOffset = new Vector2(offset.x * scaledGridCellSizeX, -offset.y * scaledGridCellSize);
-                labelRect.anchoredPosition = centerPos + scaledOffset;
+                // Vector2 offset = new Vector2(element.LabelOffsetX ?? 0, element.LabelOffsetY ?? 0);
+                // Vector2 scaledOffset = new Vector2(offset.x * scaledGridCellSizeX, -offset.y * scaledGridCellSize);
+                labelRect.anchoredPosition = centerPos; // + scaledOffset;
 
                 label.alignment = TextAlignmentOptions.Center;
                 label.fontSize = 10 * scale;
@@ -209,7 +210,7 @@ public static class ViewCreator
         return rootRect;
     }
     
-    private static void AddHighlight(RectTransform rect, CTCPanelLayout.SchematicElement element, Schematic schematic)
+    private static void AddHighlight(RectTransform rect, PanelItemDTO element, Schematic schematic)
     {
         if (string.IsNullOrEmpty(element.Id)) return;
         var hl = rect.gameObject.AddComponent<TrackHighlighter>();

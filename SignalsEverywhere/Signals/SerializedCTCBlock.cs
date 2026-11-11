@@ -3,8 +3,11 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
 using HarmonyLib;
+using Model.Ops.Data;
+using SignalsEverywhere.Data;
 using StrangeCustoms.Tracks;
 using Track;
+using Track.Data;
 using Track.Signals;
 using UnityEngine;
 using Object = UnityEngine.Object;
@@ -16,7 +19,7 @@ public class SerializedCTCBlock
     private static readonly AccessTools.FieldRef<CTCBlock, TrackSpan[]> _spans = AccessTools.FieldRefAccess<CTCBlock, TrackSpan[]>(nameof(_spans));
     
     public string Id { get; set; } = "";
-    public List<SerializedSpan> Spans { get; set; } = new();
+    public List<TrackSpanDTO> Spans { get; set; } = new();
     public bool ThrownSwitchesSetOccupied { get; set; } = true;
     public bool CreateInverse { get; set; } = false;
 
@@ -25,7 +28,7 @@ public class SerializedCTCBlock
     public SerializedCTCBlock(CTCBlock block)
     {
         Id = block.id;
-        Spans = block.GetComponentsInChildren<TrackSpan>().Select(s => new SerializedSpan(s)).ToList();
+        Spans = block.GetComponentsInChildren<TrackSpan>().Select(s => new TrackSpanDTO { lower = s.lower.ToString(), upper = s.upper.ToString() }).ToList();
         ThrownSwitchesSetOccupied = block.thrownSwitchesSetOccupied;
     }
 
@@ -48,13 +51,11 @@ public class SerializedCTCBlock
         {
             index++;
             var trackSpan = block.gameObject.AddComponent<TrackSpan>();
-            var type = typeof(SerializedSpan);
             trackSpan.id = $"{block.name}-span-{index}";
             trackSpan.name = $"{block.name}-span-{index}";
             try
             {
-                type.GetMethod("ApplyTo", BindingFlags.NonPublic | BindingFlags.Instance)
-                    .Invoke(serializedSpan, [trackSpan.name, ctx, trackSpan]);
+                ApplyTrackSpan(serializedSpan, trackSpan.name, ctx, trackSpan);
             }
             catch (Exception e)
             {
@@ -66,6 +67,50 @@ public class SerializedCTCBlock
         
         if (CreateInverse)
             CreateInverseFor(block, ctx);
+    }
+
+    private void ApplyTrackSpan(TrackSpanDTO dto, string id, PatchingContext ctx, TrackSpan trackSpan)
+    {
+        var lower = Graph.Shared.ResolveLocationString(dto.lower);
+        var upper = Graph.Shared.ResolveLocationString(dto.upper);
+        if (lower == null || upper == null)
+        {
+            ctx.Logger.Warning($"Invalid span for '{id}': Lower={dto.lower}, Upper={dto.upper}");
+            return;
+        }
+
+        trackSpan.id = id;
+        trackSpan.lower = lower;
+        trackSpan.upper = upper;
+    }
+
+    private Location? ParseLocation(string locationStr, PatchingContext ctx)
+    {
+        // Simple parser for "segmentId[distance]End" format or similar.
+        // But the game usually has its own parser or we should use SerializableLocation.
+        // For now, let's assume it's just the segment ID for simplicity or try to match StrangeCustoms logic.
+        // Actually, StrangeCustoms.SerializedLocation had SegmentId, Distance, End.
+        // If we want to match TrackSpanDTO layout, it's just strings.
+        
+        // Let's use a helper to parse the string.
+        if (string.IsNullOrEmpty(locationStr)) return null;
+        
+        // Assuming format "SegmentID:Distance:End"
+        var parts = locationStr.Split(':');
+        if (parts.Length < 2) return null;
+        
+        string segmentId = parts[0];
+        if (!ctx.SegmentsById.TryGetValue(segmentId, out var segment)) return null;
+        
+        if (!float.TryParse(parts[1], out float distance)) return null;
+        
+        TrackSegment.End end = TrackSegment.End.A;
+        if (parts.Length > 2 && parts[2].Equals("End", StringComparison.OrdinalIgnoreCase))
+        {
+            end = TrackSegment.End.B;
+        }
+
+        return new Location(segment, distance, end);
     }
 
     private void CreateInverseFor(CTCBlock block, CTCPatchingContext ctx)

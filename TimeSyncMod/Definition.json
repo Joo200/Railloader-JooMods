@@ -1,7 +1,0 @@
-{
-  "manifestVersion": 1,
-  "id": "Joo.TimeSyncMod",
-  "name": "TimeSync Mod",
-  "version": "$(AssemblyVersion)",
-  "assemblies": [ "TimeSyncMod" ]
-}

@@ -1,5 +1,6 @@
 ﻿using System.Collections.Generic;
 using System.Linq;
+using SignalsEverywhere.Data;
 using Track.Signals;
 using UnityEngine;
 
@@ -7,9 +8,9 @@ namespace SignalsEverywhere.Signals;
 
 public class SerializedCTCIntermediate
 {
-    public string Id { get; set; }
-    public List<string> Blocks { get; set; }
-    public List<string> Signals { get; set; }
+    public string Id { get; set; } = "";
+    public List<string> Blocks { get; set; } = new();
+    public List<string> Signals { get; set; } = new();
     public string? SignalLeft { get; set; }
     public string? SignalRight { get; set; }
 
@@ -24,6 +25,14 @@ public class SerializedCTCIntermediate
         SignalRight = intermediate.nextSignalRight?.id;
     }
 
+    public SerializedCTCIntermediate(IntermediateDTO dto)
+    {
+        Blocks = dto.Blocks;
+        Signals = dto.Signals;
+        SignalLeft = dto.SignalLeft;
+        SignalRight = dto.SignalRight;
+    }
+
     public void CreateFor(GameObject parent, CTCPatchingContext ctx)
     {
         CTCIntermediate intermediate = parent.GetComponent<CTCIntermediate>() ?? parent.AddComponent<CTCIntermediate>();
@@ -34,7 +43,7 @@ public class SerializedCTCIntermediate
     public void ApplyTo(CTCIntermediate intermediate, CTCPatchingContext ctx)
     {
         intermediate.blocks = ctx.GetBlocks(Blocks);
-        intermediate.signals = Signals.Select(ctx.GetSignal).Where(e => e != null).ToList();
+        intermediate.signals = Signals.Select(ctx.GetSignal).Where(e => e != null).ToList()!;
         intermediate.nextSignalLeft = ctx.GetSignal(SignalLeft);
         intermediate.nextSignalRight = ctx.GetSignal(SignalRight);
     }

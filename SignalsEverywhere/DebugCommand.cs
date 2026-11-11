@@ -11,13 +11,7 @@ using Object = UnityEngine.Object;
 
 namespace SignalsEverywhere;
 
-#if RR2026
-// Railroader 2026.1 runs this through Rr2026/SignalDebugCommand (the game's console handler).
 public class DebugCommand(SignalCreator signalCreator)
-#else
-[ConsoleCommand("/signaldebug", "Debugging signal stuff")]
-public class DebugCommand(SignalCreator signalCreator) : IConsoleCommand
-#endif
 {
     public string Execute(string[] components)
     {
@@ -41,40 +35,6 @@ public class DebugCommand(SignalCreator signalCreator) : IConsoleCommand
             return DumpPanel(signalCreator);
         }
 
-        if (components[1] == "distances")
-        {
-#if RR2026
-            // Passenger stops aren't scene objects in Railroader 2026.1.
-            return "Not available on Railroader 2026.1";
-#else
-            var stops = Object.FindObjectsOfType<PassengerStop>();
-            foreach (var a in stops)
-            {
-                PrefabTypeAnalyzer.AnalyzeFromMonoBehaviour(a);
-                
-                foreach (var b in stops)
-                {
-                    if (a == b) continue;
-                    try
-                    {
-                        if (a.ProgressionDisabled || b.ProgressionDisabled)
-                            Log.Warning($"{a.timetableCode} -> {b.timetableCode}: Disabled");
-                        else if (!a.TrackSpans.Any() || !b.TrackSpans.Any()) 
-                            Log.Warning($"{a.timetableCode} -> {b.timetableCode}: No track spans");
-                        else if (PassengerStop.TryCalculateMilesBetweenPassengerStops(a.identifier, b.identifier, out var info))
-                            Log.Information($"{a.timetableCode} -> {b.timetableCode}: {info.Success}, {info.DistanceInMiles}, {info.TraverseTimeSeconds} ");
-                        else
-                            Log.Warning($"{a.timetableCode} -> {b.timetableCode}: No route found");
-                    } catch (Exception e)
-                    {
-                        Log.Error(e, $"{a.timetableCode} -> {b.timetableCode}: Exception");
-                    }
-                }
-            }
-
-            return "Successfully dumped all distances from stations to the log.";
-#endif
-        }
         return "Unknown command used. Usage: /signaldebug <dump> <signals|panel>";
     }
 

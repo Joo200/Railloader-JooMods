@@ -6,6 +6,7 @@ using Game.State;
 using Helpers;
 using KeyValue.Runtime;
 using Serilog;
+using SignalsEverywhere.Data;
 using SignalsEverywhere.Patching;
 using SignalsEverywhere.Signals;
 using Track;
@@ -25,7 +26,7 @@ public class CTCKeyValueObserver : MonoBehaviour
     
     private HashSet<IDisposable> _observers = new();
 
-    private CTCPanelLayout? _layout => SignalsEverywhere.Shared.PanelLayout;
+    private CTCPanelLayoutDTO? _layout => SignalsEverywhere.Shared.PanelLayout;
     
     public void OnEnable()
     {
@@ -33,7 +34,9 @@ public class CTCKeyValueObserver : MonoBehaviour
         var storage = controller.GetComponentInParent<SignalStorage>();
         _kvo = storage.GetComponent<KeyValueObject>();
         
-        foreach (var id in _layout.panel.Values.SelectMany(e => e).Select(e => e.Interlock?.Interlock))
+        var allItems = _layout.Panel.Values.SelectMany(b => b.Sections).SelectMany(s => s.Items).ToList();
+
+        foreach (var id in allItems.Select(e => e.Interlock?.Interlock))
         {
             if (id == null) continue;
             _observers.Add(_kvo.Observe(CTCPanel.Button(id), e =>
@@ -44,7 +47,7 @@ public class CTCKeyValueObserver : MonoBehaviour
             }, false));
         }
 
-        foreach (var id in _layout.panel.Values.SelectMany(e => e).Select(e => e.Crossover?.Crossover))
+        foreach (var id in allItems.Select(e => e.Crossover?.Crossover))
         {
             if (id == null) continue;
             _observers.Add(_kvo.Observe(CTCPanel.Button(id), e =>
@@ -94,7 +97,8 @@ public class CTCKeyValueObserver : MonoBehaviour
             return;
         }
         
-        var column = _layout.panel.Values.SelectMany(e => e).FirstOrDefault(e => e.Crossover?.Crossover == id);
+        var allItems = _layout.Panel.Values.SelectMany(b => b.Sections).SelectMany(s => s.Items).ToList();
+        var column = allItems.FirstOrDefault(e => e.Crossover?.Crossover == id);
         if (column == null)
         {
             logger.Warning($"Crossover {id} not found in crossover columns");
@@ -158,7 +162,8 @@ public class CTCKeyValueObserver : MonoBehaviour
             return;
         }
 
-        var column = _layout.panel.Values.SelectMany(e => e).FirstOrDefault(e => e.Interlock?.Interlock == id);
+        var allItems = _layout.Panel.Values.SelectMany(b => b.Sections).SelectMany(s => s.Items).ToList();
+        var column = allItems.FirstOrDefault(e => e.Interlock?.Interlock == id);
         if (column == null)
         {
             logger.Warning($"Interlocking {id} not found in interlocking columns");

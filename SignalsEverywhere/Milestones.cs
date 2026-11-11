@@ -9,11 +9,12 @@ using Game.Progression;
 using HarmonyLib;
 using Model.Ops;
 using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
 using UnityEngine;
 
-namespace SignalsEverywhere.Rr2026;
+namespace SignalsEverywhere;
 
-// Lets signal mods add their own signal milestone on Railroader 2026.1, where milestones and map features are scene
+// Lets signal mods add their own signal milestone, where milestones and map features are scene
 // objects (no definition, map data or Relay script can add one). Signal mods declare them in a milestones.json in their
 // own folder:
 //   { "mapFeatures": [ { "identifier": "signals-alarka", "displayName": "Signals - Alarka Branch",
@@ -82,12 +83,16 @@ internal static class Milestones
         foreach (string directory in Directory.GetDirectories(modsDirectory))
         {
             string path = Path.Combine(directory, "milestones.json");
-            if (!File.Exists(path) || !Mixintos.IsLoadedMod(directory, isLoaded))
-            {
-                continue;
-            }
             try
             {
+                if (!File.Exists(path)) continue;
+
+                // Simple check for Info.json and isLoaded
+                string infoPath = Path.Combine(directory, "Info.json");
+                if (!File.Exists(infoPath)) continue;
+                string id = (string)JObject.Parse(File.ReadAllText(infoPath))["identifier"];
+                if (string.IsNullOrEmpty(id) || !isLoaded(id)) continue;
+
                 string source = Path.GetFileName(directory);
                 Config config = JsonConvert.DeserializeObject<Config>(File.ReadAllText(path)) ?? new Config();
                 Features.AddRange(config.MapFeatures.Where(f => !string.IsNullOrEmpty(f.Identifier)));
@@ -105,7 +110,7 @@ internal static class Milestones
             }
             catch (Exception ex)
             {
-                Logger.Error(ex, $"Couldn't read {path}");
+                Logger.Error(ex, "Couldn't read milestones.json");
             }
         }
     }

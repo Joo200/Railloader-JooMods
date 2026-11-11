@@ -1,5 +1,7 @@
-﻿using System.Collections.Generic;
+﻿using System;
+using System.Collections.Generic;
 using System.Linq;
+using SignalsEverywhere.Data;
 using Track.Signals;
 using UnityEngine;
 
@@ -7,69 +9,13 @@ namespace SignalsEverywhere.Signals;
 
 public class SerializedCTCCrossover
 {
-    public string Id { get; set; }
-    public string DisplayName { get; set; }
+    public string Id { get; set; } = "";
+    public string? DisplayName { get; set; }
 
     public List<List<string>> SwitchSets { get; set; } = new();
-    public List<Outlet> Outlets { get; set; } = new();
-    public List<Route> Routes { get; set; } = new();
-    public List<SignalGroup> SignalGroups { get; set; } = new();
-
-    public struct Outlet
-    {
-        public CTCDirection Direction { get; set; }
-        public List<string> Blocks { get; set; }
-        public string? NextSignal { get; set; }
-
-        public CTCCrossover.Outlet Apply(CTCPatchingContext ctx)
-        {
-            CTCCrossover.Outlet outlet = new();
-            outlet.blocks = ctx.GetBlocks(Blocks);
-            outlet.direction = Direction;
-            outlet.nextSignal = ctx.GetSignal(NextSignal);
-            return outlet;
-        }
-    }
-
-    public struct Route
-    {
-        public List<SwitchFilter> SwitchFilters { get; set; }
-        public int OutletLeft { get; set; }
-        public int OutletRight { get; set; }
-
-        public List<string> UsedBlocks { get; set; }
-
-        public CTCCrossover.Route Apply(CTCPatchingContext ctx)
-        {
-            CTCCrossover.Route route = new();
-            route.switchFilters = SwitchFilters;
-            route.outletLeft = OutletLeft;
-            route.outletRight = OutletRight;
-            route.usedBlocks = ctx.GetBlocks(UsedBlocks);
-            return route;
-        }
-    }
-
-    public struct SignalGroup
-    {
-        public string GroupId { get; set; }
-        public List<string> Signals { get; set; }
-        public SignalDirection AllowedDirection { get; set; }
-        public List<int> AllowedRoutes { get; set; }
-
-        public CTCCrossover.SignalGroup Apply(CTCPatchingContext ctx)
-        {
-            CTCCrossover.SignalGroup group = new();
-            group.groupId = GroupId;
-            group.signals = (Signals ?? new List<string>())
-                .Select(ctx.GetSignal)
-                .Where(s => s != null)
-                .ToList()!;
-            group.allowedDirection = AllowedDirection;
-            group.allowedRoutes = AllowedRoutes;
-            return group;
-        }
-    }
+    public List<OutletDTO> Outlets { get; set; } = new();
+    public List<CrossoverRouteDTO> Routes { get; set; } = new();
+    public List<SignalGroupDTO> SignalGroups { get; set; } = new();
 
     public SerializedCTCCrossover() { }
 
@@ -83,16 +29,16 @@ public class SerializedCTCCrossover
             .ToList();
 
         Outlets = (crossover.outlets)
-            .Select(o => new Outlet
+            .Select(o => new OutletDTO
             {
-                Direction = o.direction,
+                Direction = o.direction.ToString(),
                 Blocks = (o.blocks).Select(b => b.id).ToList(),
                 NextSignal = o.nextSignal?.id
             })
             .ToList();
 
         Routes = (crossover.routes)
-            .Select(r => new Route
+            .Select(r => new CrossoverRouteDTO
             {
                 SwitchFilters = r.switchFilters,
                 OutletLeft = r.outletLeft,
@@ -102,18 +48,19 @@ public class SerializedCTCCrossover
             .ToList();
 
         SignalGroups = (crossover.signalGroups)
-            .Select(g => new SignalGroup
+            .Select(g => new SignalGroupDTO
             {
                 GroupId = g.groupId,
                 Signals = (g.signals).Select(s => s.id).ToList(),
-                AllowedDirection = g.allowedDirection
+                AllowedDirection = g.allowedDirection.ToString(),
+                AllowedRoutes = g.allowedRoutes
             })
             .ToList();
     }
 
     public void CreateFor(GameObject parent, CTCPatchingContext ctx)
     {
-        if (Id == null)
+        if (string.IsNullOrEmpty(Id))
         {
             ctx.Logger.Error("CTCCrossover has no ID");
             return;
@@ -121,7 +68,7 @@ public class SerializedCTCCrossover
 
         var crossover = parent.GetComponent<CTCCrossover>() ?? parent.AddComponent<CTCCrossover>();
         crossover.id = Id;
-        crossover.displayName = DisplayName;
+        crossover.displayName = DisplayName ?? "";
         
         ctx.Crossovers[Id] = crossover;
     }
@@ -132,20 +79,45 @@ public class SerializedCTCCrossover
         foreach (var set in SwitchSets)
         {
             CTCCrossover.SwitchSet ss = new();
-            ss.switchNodes = set.Select(s => ctx.NodesById[s]).ToList();
+            ss.switchNodes = set.Select(s => ctx.NodesById.TryGetValue(s, out var node) ? node : null).Where(n => n != null).ToList()!;
             crossover.switchSets.Add(ss);
         }
 
         crossover.outlets = new();
-        foreach (var o in Outlets)
-            crossover.outlets.Add(o.Apply(ctx));
+        foreach (var oDto in Outlets)
+        {
+            CTCCrossover.Outlet outlet = new();
+            outlet.blocks = ctx.GetBlocks(oDto.Blocks);
+            if (Enum.TryParse<CTCDirection>(oDto.Direction, out var dir))
+                outlet.direction = dir;
+            outlet.nextSignal = ctx.GetSignal(oDto.NextSignal);
+            crossover.outlets.Add(outlet);
+        }
 
         crossover.routes = new();
-        foreach (var r in Routes)
-            crossover.routes.Add(r.Apply(ctx));
+        foreach (var rDto in Routes)
+        {
+            CTCCrossover.Route route = new();
+            route.switchFilters = rDto.SwitchFilters;
+            route.outletLeft = rDto.OutletLeft;
+            route.outletRight = rDto.OutletRight;
+            route.usedBlocks = ctx.GetBlocks(rDto.UsedBlocks);
+            crossover.routes.Add(route);
+        }
 
         crossover.signalGroups = new();
-        foreach (var g in SignalGroups)
-            crossover.signalGroups.Add(g.Apply(ctx));
+        foreach (var gDto in SignalGroups)
+        {
+            CTCCrossover.SignalGroup group = new();
+            group.groupId = gDto.GroupId;
+            group.signals = (gDto.Signals ?? new List<string>())
+                .Select(ctx.GetSignal)
+                .Where(s => s != null)
+                .ToList()!;
+            if (Enum.TryParse<SignalDirection>(gDto.AllowedDirection, out var dir))
+                group.allowedDirection = dir;
+            group.allowedRoutes = gDto.AllowedRoutes;
+            crossover.signalGroups.Add(group);
+        }
     }
 }

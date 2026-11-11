@@ -1,5 +1,6 @@
 ﻿using System.Collections.Generic;
 using System.Linq;
+using SignalsEverywhere.Data;
 using StrangeCustoms.Tracks;
 using Track;
 using Track.Signals;
@@ -31,13 +32,15 @@ public class SerializedCTCAutoSignal : SerializedCTCSignal
         }
 
         GameObject prefab = SignalPrefabStore.Shared.GetSignalType(ModelType, HeadConfiguration);
-        CTCAutoSignal signal = Object.Instantiate(prefab, parent.transform, false).AddComponent<CTCAutoSignal>();
+        CTCAutoSignal signal = UnityEngine.Object.Instantiate(prefab, parent.transform, false).AddComponent<CTCAutoSignal>();
         
         if (signal == null)
         {
-            throw new SCPatchingException("Unable to instantiate new signal");
+            ctx.Logger.Warning("Unable to instantiate new signal on " + parent.name);
+            return;
         }
         base.ApplyTo(signal, ctx);
+        ApplyTo(signal, ctx);
         ctx.AutoSignals[Id] = signal;
         signal.gameObject.SetActive(true);
     }

@@ -5,9 +5,11 @@ using GalaSoft.MvvmLight.Messaging;
 using Game.Progression;
 using KeyValue.Runtime;
 using Serilog;
+using SignalsEverywhere.Data;
 using Track.Signals;
 using UI.Builder;
 using UI.Common;
+using UI.Windows;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -30,8 +32,8 @@ public class CTCPanel : WindowBase
     private HashSet<string> _collapsedSections = new();
     private static SignalStorage? _storage => CTCPanelController.Shared?.GetComponentInParent<SignalStorage>();
     
-    private static CTCPanelLayout _layout => SignalsEverywhere.Shared.PanelLayout;
-    public List<string> Branches => _layout.panel.Keys.ToList();
+    private static CTCPanelLayoutDTO _layout => SignalsEverywhere.Shared.PanelLayout;
+    public List<string> Branches => _layout.Panel.Keys.ToList();
     
     private IDisposable? _observer;
 
@@ -151,13 +153,11 @@ public class CTCPanel : WindowBase
     // Railroader 2026.1's rows can squeeze a label narrower than its text ("Volum / e:"): header labels keep one line.
     private static void NoWrap(RectTransform label)
     {
-#if RR2026
         label.TextWrap(TMPro.TextOverflowModes.Overflow, TMPro.TextWrappingModes.NoWrap);
-#endif
     }
 
     private void BuildAllSections(UIPanelBuilder builder) {
-        foreach (var keyValuePair in _layout.panel)
+        foreach (var keyValuePair in _layout.Panel)
         {
             var sectionKey = keyValuePair.Key;
             if (!_schematics.TryGetValue(sectionKey, out var schematic))
@@ -169,7 +169,7 @@ public class CTCPanel : WindowBase
             }
             else
             {
-                schematic.Elements = keyValuePair.Value;
+                schematic.Branch = keyValuePair.Value;
             }
 
             bool collapsed = _collapsedSections.Contains(sectionKey);

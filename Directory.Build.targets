@@ -4,15 +4,16 @@
     <GameManagedDir Condition="'$(GameManagedDir)' == ''">$([System.IO.Directory]::GetDirectories(`$(GameDir)`, `*_Data`)[0])\Managed</GameManagedDir>
     
     <!-- Copy the mod to the game directory -->
-    <GameModDir Condition="'$(GameModDir)' == ''">$(GameDir)/Mods/$(AssemblyName)</GameModDir>
+    <GameModDir Condition="'$(GameModDir)' == ''">$(GameDir)/Mods/</GameModDir>
   </PropertyGroup>
 
   <Target Name="CopyToGame" AfterTargets="AfterBuild" Condition="'$(Configuration)' == 'Debug'">
     <Exec Command="powershell -Command &quot;(Get-Content '$(OutputPath)Definition.json') -replace '\$\(AssemblyVersion\)', '$(AssemblyVersion)' | Set-Content '$(OutputPath)Definition.json'&quot;" Condition="Exists('$(OutputPath)Definition.json')" />
+    <Exec Command="powershell -Command &quot;(Get-Content '$(OutputPath)Info.json') -replace '\$\(AssemblyVersion\)', '$(AssemblyVersion)' | Set-Content '$(OutputPath)Info.json'&quot;" Condition="Exists('$(OutputPath)Info.json')" />
     <ItemGroup>
       <DebugFiles Include="$(OutputPath)/**/*" Exclude="$(OutputPath)/**/*.pdb;$(OutputPath)/**/*.xml" />
     </ItemGroup>
-    <Copy SourceFiles="@(DebugFiles)" DestinationFiles="@(DebugFiles->'$(GameModDir)\%(RecursiveDir)%(Filename)%(Extension)')" />
+    <Copy SourceFiles="@(DebugFiles)" DestinationFiles="@(DebugFiles->'$(GameModDir)\$(AssemblyName)\%(RecursiveDir)%(Filename)%(Extension)')" />
   </Target>
 
   <!-- Replace the default version if something was set for it -->
@@ -37,6 +38,7 @@
   <Target Name="PrepareForPublishing" AfterTargets="AfterBuild" Condition="'$(Configuration)' == 'Release' OR '$(Configuration)' == 'PublishRelease'">    
     <!-- Replace $(AssemblyVersion) with the actual version -->
     <Exec Command="powershell -Command &quot;(Get-Content '$(OutputPath)Definition.json') -replace '\$\(AssemblyVersion\)', '$(AssemblyVersion)' | Set-Content '$(OutputPath)Definition.json'&quot;" Condition="Exists('$(OutputPath)Definition.json')" />
+    <Exec Command="powershell -Command &quot;(Get-Content '$(OutputPath)Info.json') -replace '\$\(AssemblyVersion\)', '$(AssemblyVersion)' | Set-Content '$(OutputPath)Info.json'&quot;" Condition="Exists('$(OutputPath)Info.json')" />
 
     <PropertyGroup Condition="'$(SkipPublishing)' != 'true'">
       <ModsDirectory>$(OutputPath)Mods</ModsDirectory>
@@ -75,7 +77,7 @@
     <Exec Command="pwsh -Command &quot;Compress-Archive -Path '$(ModsDirectory)' -Destination '$(ZipName)'&quot;" Condition="'$(SkipZip)' != 'true' AND '$(SkipPublishing)' != 'true'" />
     
     <!-- Move them to the game directory -->
-    <Copy SourceFiles="@(OutputFiles)" DestinationFiles="@(OutputFiles->'$(GameModDir)\%(RecursiveDir)%(Filename)%(Extension)')" Condition="'$(SkipPublishing)' != 'true'" />
+    <Copy SourceFiles="@(OutputFiles)" DestinationFiles="@(OutputFiles->'$(GameModDir)\$(AssemblyName)\%(RecursiveDir)%(Filename)%(Extension)')" Condition="'$(SkipPublishing)' != 'true'" />
   </Target>
   <Target Name="PublishReleaseTarget" AfterTargets="PrepareForPublishing" Condition="'$(Configuration)' == 'PublishRelease' AND '$(AssemblyName)' == 'ColorPatcher'">
     <PropertyGroup>

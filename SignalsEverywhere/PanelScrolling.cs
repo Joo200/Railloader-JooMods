@@ -3,9 +3,9 @@ using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
 using UnityEngine.UI;
 
-namespace SignalsEverywhere.Rr2026;
+namespace SignalsEverywhere;
 
-// From Tetz's SignalsEverywhere Fixes (on Legacy it patches this in). The CTC panel is one vertical scroll view
+// The CTC panel is one vertical scroll view
 // holding a horizontal scroll view per section. Unity turns a vertical mouse wheel over a horizontal-only scroll view
 // into sideways scrolling and doesn't pass it on, so over a section (most of the panel) the wheel moved that section
 // sideways and the panel couldn't be scrolled down. After each rebuild of the panel (WindowBase.Rebuild), every
