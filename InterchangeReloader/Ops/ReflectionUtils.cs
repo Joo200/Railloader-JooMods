@@ -1,4 +1,4 @@
-﻿using System.Collections.Generic;
+using System.Collections.Generic;
 using System.Reflection;
 using Model;
 using Model.Ops;
@@ -18,8 +18,13 @@ public static class ReflectionUtils
         }
         
         var type = typeof(OpsCarAdapter);
-        var carVar = type.GetField("_car", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(adapter) as Car;
-        var loadSlots = type.GetField("_loadSlots",  BindingFlags.Instance | BindingFlags.NonPublic).GetValue(adapter) as List<LoadSlot>;
+        var carVar = type.GetField("_car", BindingFlags.Instance | BindingFlags.NonPublic)?.GetValue(adapter) as Car;
+        var loadSlots = type.GetField("_loadSlots",  BindingFlags.Instance | BindingFlags.NonPublic)?.GetValue(adapter) as List<LoadSlot>;
+
+        if (carVar == null || loadSlots == null)
+        {
+            return 0.0f;
+        }
 
         float usedQuantity = 0.0f;
         

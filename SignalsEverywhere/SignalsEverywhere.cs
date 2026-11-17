@@ -8,6 +8,8 @@ using GalaSoft.MvvmLight.Messaging;
 using Game;
 using Game.Events;
 using HarmonyLib;
+using Map.Runtime;
+using Model.Database;
 using Network.Messages;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
@@ -68,21 +70,26 @@ public class SignalsEverywhere
         var harmony = new Harmony(HarmonyId);
         harmony.PatchAll(Assembly.GetExecutingAssembly());
         
-        Messenger.Default.Register<GraphDidChangeEvent>(this, _ => RegisterSignals());
+        Messenger.Default.Register<MapDidLoadEvent>(this, _ => RegisterSignals());
+        Messenger.Default.Register<MapWillUnloadEvent>(this, _ => ResetSignals());
         Messenger.Default.Register<CTCFeatureChange>(this, _ => CTCPanel.Shared?.TryRebuild());
         Messenger.Default.Register<ProgressionStateDidChange>(this, _ => CTCPanel.Shared?.TryRebuild());
     }
 
-    public IEnumerable<SignalsDefinition> GetSignalsDefinitions()
+    public IEnumerable<TypedContainerItem<SignalsDefinition>> GetSignalsDefinitions()
     {
-        var activeMapId = GetActiveMapIdentifier();
+        var activeMapId = ActiveMapDefinition.Identifier;
         if (activeMapId == null) yield break;
 
-        var definitions = GetDefinitions();
-        foreach (var def in definitions.OfType<SignalsDefinition>())
+        var definitions = AssetPackManager.Shared.AllDefinitionInfosOfType<SignalsDefinition>();
+        logger.Information("Found {DefinitionsCount} definitions with active map id {mapId}", definitions.Count(), activeMapId);
+        foreach (var def in definitions)
         {
-            if (def.MapSets == null || def.MapSets.Count == 0 || def.MapSets.Contains(activeMapId))
+            logger.Information("Checking definition {DefinitionId}", def.Identifier);
+            logger.Information("MapSets: {MapSets}", def.Definition.MapSets);
+            if (def.Definition.MapSets == null || def.Definition.MapSets.Count == 0 || def.Definition.MapSets.Contains(activeMapId))
             {
+                logger.Information("Applying definition {DefinitionId}", def.Identifier);
                 yield return def;
             }
         }
@@ -104,15 +111,15 @@ public class SignalsEverywhere
         {
             try
             {
-                var text = ReadAssetReference(def.SignalsData);
+                var text = ReadAssetReference(def.Definition.SignalsData, def.Identifier);
                 if (string.IsNullOrEmpty(text)) continue;
                 var json = JObject.Parse(text);
                 json.Remove("$schema");
-                patchHelper.ApplyPatch(def.SignalsData.ToString(), json);
+                patchHelper.ApplyPatch(def.Identifier, json);
             }
             catch (Exception e)
             {
-                logger.Error(e, $"Error merging signals definition {GetDefinitionIdentifier(def)}");
+                logger.Error(e, $"Error merging signals definition {def.Identifier}");
             }
         }
         
@@ -126,66 +133,40 @@ public class SignalsEverywhere
         // We could trigger a rebuild of the signals in game here if we wanted live updates.
     }
 
-    public IEnumerable<CTCPanelDefinition> GetPanelDefinitions()
+    public IEnumerable<TypedContainerItem<CTCPanelDefinition>> GetPanelDefinitions()
     {
-        var activeMapId = GetActiveMapIdentifier();
+        var activeMapId = ActiveMapDefinition.Identifier;
         if (activeMapId == null) yield break;
 
-        var definitions = GetDefinitions();
-        foreach (var def in definitions.OfType<CTCPanelDefinition>())
+        var definitions = AssetPackManager.Shared.AllDefinitionInfosOfType<CTCPanelDefinition>();
+        foreach (var def in definitions)
         {
-            if (def.MapSets == null || def.MapSets.Count == 0 || def.MapSets.Contains(activeMapId))
+            if (def.Definition.MapSets == null || def.Definition.MapSets.Count == 0 || def.Definition.MapSets.Contains(activeMapId))
             {
                 yield return def;
             }
         }
     }
 
-    private IEnumerable<ObjectDefinition> GetDefinitions()
+    public static string? ReadAssetReference(AssetReference? reference, string? contextualDefinitionIdentifier = null)
     {
-        var type = typeof(ObjectDefinition).Assembly.GetType("Model.Definition.DefinitionStore");
-        if (type != null)
+        if (reference == null || reference.IsEmpty) return null;
+        try
         {
-            var shared = type.GetProperty("Shared", BindingFlags.Public | BindingFlags.Static)?.GetValue(null);
-            var definitions = type.GetProperty("Definitions", BindingFlags.Public | BindingFlags.Instance)?.GetValue(shared) as IEnumerable<ObjectDefinition>;
-            if (definitions != null) return definitions;
-        }
-        return Enumerable.Empty<ObjectDefinition>();
-    }
-
-    private string? GetActiveMapIdentifier()
-    {
-        // Try various ways to get the active map identifier in Railroader 2026.1
-        var mapStore = typeof(ObjectDefinition).Assembly.GetType("Model.Definition.MapStore");
-        if (mapStore != null)
-        {
-            var shared = mapStore.GetProperty("Shared", BindingFlags.Public | BindingFlags.Static)?.GetValue(null);
-            var activeMap = mapStore.GetProperty("ActiveMap", BindingFlags.Public | BindingFlags.Instance)?.GetValue(shared);
-            if (activeMap != null)
+            if (AssetPackManager.Shared != null)
             {
-                var id = activeMap.GetType().GetProperty("Identifier", BindingFlags.Public | BindingFlags.Instance)?.GetValue(activeMap) as string;
-                if (id == null)
+                string path = AssetPackManager.Shared.GetDataAssetPath(reference, contextualDefinitionIdentifier ?? "");
+                if (File.Exists(path))
                 {
-                    // Maybe it's a field
-                    id = activeMap.GetType().GetField("identifier", BindingFlags.Public | BindingFlags.Instance | BindingFlags.NonPublic)?.GetValue(activeMap) as string;
+                    return File.ReadAllText(path);
                 }
-                return id;
             }
         }
+        catch (Exception ex)
+        {
+            Log.ForContext(typeof(SignalsEverywhere)).Warning(ex, "Failed to resolve data asset path for {Reference} (context: {Context})", reference, contextualDefinitionIdentifier);
+        }
         return null;
-    }
-
-    private string? ReadAssetReference(AssetReference reference)
-    {
-        var method = reference.GetType().GetMethod("ReadAllText", BindingFlags.Public | BindingFlags.Instance);
-        return method?.Invoke(reference, null) as string;
-    }
-
-    private string GetDefinitionIdentifier(ObjectDefinition def)
-    {
-        return def.GetType().GetProperty("Identifier", BindingFlags.Public | BindingFlags.Instance)?.GetValue(def) as string 
-               ?? def.GetType().GetField("identifier", BindingFlags.Public | BindingFlags.Instance | BindingFlags.NonPublic)?.GetValue(def) as string 
-               ?? "unknown";
     }
 
     private CTCPanelLayoutDTO? LoadPanelLayout()
@@ -197,16 +178,16 @@ public class SignalsEverywhere
         {
             try
             {
-                var text = ReadAssetReference(def.PanelData);
+                var text = ReadAssetReference(def.Definition.PanelData, def.Identifier);
                 if (string.IsNullOrEmpty(text)) continue;
 
                 var json = JObject.Parse(text);
                 json.Remove("$schema");
-                patchHelper.ApplyPatch(def.PanelData.ToString(), json);
+                patchHelper.ApplyPatch(def.Identifier, json);
             }
             catch (Exception e)
             {
-                logger.Error(e, $"Error loading panel definition {GetDefinitionIdentifier(def)}");
+                logger.Error(e, $"Error loading panel definition {def.Identifier}");
             }
         }
 
@@ -235,28 +216,31 @@ public class SignalsEverywhere
             CTCPanel.Shared?.TryRebuild();
     }
     
-    private bool _loaded = false;
-    public void RegisterSignals()
+    public void ResetSignals()
     {
-        CTCPanelController instance = Object.FindAnyObjectByType<CTCPanelController>(FindObjectsInactive.Include);
-        if (instance == null)
-        {
-            logger.Warning("Couldn't find CTC Panel");
-            return;
-        }
-        logger.Information("Patching signals");
-        _signalCreator.CreateSignals(GetSignalsDefinitions(), instance);
-        _loaded = true;
+        _signalCreator.Reset();
     }
 
-    public void BuildSignals(CTCPanelController instance)
+    public void RegisterSignals()
     {
-        if (!_loaded)
+        BuildSignals();
+    }
+
+    public void BuildSignals(CTCPanelController? instance = null)
+    {
+        if (instance == null)
         {
-            _signalCreator.CreateSignals(GetSignalsDefinitions(), instance);
-            _loaded = true;
+            instance = CTCPanelControllerFactory.GetOrCreate();
         }
-        
+
+        if (instance == null)
+        {
+            logger.Warning("Couldn't find or create CTC Panel");
+            return;
+        }
+
+        SignalPrefabStore.Shared.EnsurePrefabsLoaded();
+
         try
         {
             _signalCreator.BuildSignals(instance, GetSignalsDefinitions());
@@ -309,14 +293,15 @@ public class SignalsEverywhere
     // The mod tab's "Reload Signal Definitions" and "Rebuild CTCPanel", for /signaldebug.
     public string ReloadSignals()
     {
-        if (CTCPanelController.Shared == null)
+        var instance = CTCPanelControllerFactory.GetOrCreate();
+        if (instance == null)
         {
             return "The CTC feature isn't enabled";
         }
         try
         {
-            RegisterSignals();
-            BuildSignals(CTCPanelController.Shared);
+            ResetSignals();
+            BuildSignals(instance);
             return "Signals reloaded";
         }
         catch (Exception e)
@@ -365,16 +350,16 @@ public class SignalsEverywhere
         {
             sec.AddButton("Map Editor", () =>
             {
-                var window = MapEditor.MapEditorSignalsWindow.Shared;
-                if (window != null)
+                MapEditor.SignalsEditorManager.ReloadData();
+                var mapEditorWindow = WindowManager.Shared.GetWindow<Game.MapEditor.MapEditorWindow>();
+                if (mapEditorWindow != null)
                 {
-                    window.TryRebuild();
-                    WindowManager.Shared.GetCustomWindow("MapEditorSignals")?.Show();
+                    mapEditorWindow.GetComponent<UI.Windows.Window>()?.ShowWindow();
                 }
                 else
                 {
-                    // If not created via keybind yet, we might need to trigger the same logic as GameInput_Awake_Patch
-                    // But for now, let's assume it should be there if keybind was pressed or just ignore if it's not setup.
+                    var customWindow = WindowManager.Shared.GetCustomWindow("MapEditorSignals");
+                    customWindow?.Show();
                 }
             });
 
@@ -382,7 +367,7 @@ public class SignalsEverywhere
             {
                 try
                 {
-                    RegisterSignals();
+                    ResetSignals();
                     BuildSignals(CTCPanelController.Shared);
                     Console.Log("Signals reloaded");
                 }

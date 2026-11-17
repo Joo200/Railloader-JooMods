@@ -117,36 +117,51 @@ public class SerializedCTCModule
 
     public void Initialize(GameObject gameObject, CTCPatchingContext ctx, string jsonPath)
     {
-        if (Interlocking != null && ctx.ElementModified(jsonPath + ".interlocking"))
+        if (Interlocking != null)
         {
-            ctx.Logger.Debug($"Creating interlocking {Interlocking.Id}");
-            Interlocking.CreateFor(gameObject, ctx);
+            if (string.IsNullOrEmpty(Interlocking.Id))
+                Interlocking.Id = Id;
+            if (ctx.ElementModified(jsonPath + ".interlocking"))
+            {
+                ctx.Logger.Information($"Creating interlocking {Interlocking.Id}");
+                Interlocking.CreateFor(gameObject, ctx);
+            }
         }
         else if (gameObject.GetComponent<CTCInterlocking>() != null)
         {
-            ctx.Logger.Debug($"Deleting existing interlocking {gameObject.name}");
+            ctx.Logger.Information($"Deleting existing interlocking {gameObject.name}");
             Object.DestroyImmediate(gameObject.GetComponent<CTCInterlocking>());
         }
 
-        if (Intermediate != null && ctx.ElementModified(jsonPath + ".intermediate"))
+        if (Intermediate != null)
         {
-            ctx.Logger.Debug($"Creating intermediate {Intermediate.Id}");
-            Intermediate.CreateFor(gameObject, ctx);
+            if (string.IsNullOrEmpty(Intermediate.Id))
+                Intermediate.Id = Id;
+            if (ctx.ElementModified(jsonPath + ".intermediate"))
+            {
+                ctx.Logger.Information($"Creating intermediate {Intermediate.Id}");
+                Intermediate.CreateFor(gameObject, ctx);
+            }
         }
         else if (gameObject.GetComponent<CTCIntermediate>() != null)
         {
-            ctx.Logger.Debug($"Deleting existing intermediate {gameObject.name}");
+            ctx.Logger.Information($"Deleting existing intermediate {gameObject.name}");
             Object.DestroyImmediate(gameObject.GetComponent<CTCIntermediate>());
         }
 
-        if (Crossover != null && ctx.ElementModified(jsonPath + ".crossover"))
+        if (Crossover != null)
         {
-            ctx.Logger.Debug($"Creating crossover {Crossover.Id}");
-            Crossover.CreateFor(gameObject, ctx);
+            if (string.IsNullOrEmpty(Crossover.Id))
+                Crossover.Id = Id;
+            if (ctx.ElementModified(jsonPath + ".crossover"))
+            {
+                ctx.Logger.Information($"Creating crossover {Crossover.Id}");
+                Crossover.CreateFor(gameObject, ctx);
+            }
         }
         else if (gameObject.GetComponent<CTCCrossover>() != null)
         {
-            ctx.Logger.Debug($"Deleting existing crossover {gameObject.name}");
+            ctx.Logger.Information($"Deleting existing crossover {gameObject.name}");
             Object.DestroyImmediate(gameObject.GetComponent<CTCCrossover>());
         }
 
@@ -157,14 +172,14 @@ public class SerializedCTCModule
             
             if (ctx.AutoSignals.TryGetValue(serSignal.Key, out var signal))
             {
-                ctx.Logger.Debug($"Deleting existing auto signal {serSignal.Key}");
+                ctx.Logger.Information($"Deleting existing auto signal {serSignal.Key}");
                 Object.DestroyImmediate(signal.gameObject);
                 ctx.AutoSignals.Remove(serSignal.Key);
             }
 
             if (serSignal.Value != null)
             {
-                ctx.Logger.Debug($"Creating auto signal {serSignal.Key}");
+                ctx.Logger.Information($"Creating auto signal {serSignal.Key}");
                 serSignal.Value.Id = serSignal.Key;
                 serSignal.Value.CreateFor(gameObject, ctx);    
             }
@@ -177,14 +192,14 @@ public class SerializedCTCModule
             
             if (ctx.PredicateSignals.TryGetValue(serSignal.Key, out var signal))
             {
-                ctx.Logger.Debug($"Deleting existing predicate signal {serSignal.Key}");
+                ctx.Logger.Information($"Deleting existing predicate signal {serSignal.Key}");
                 Object.DestroyImmediate(signal.gameObject);
                 ctx.PredicateSignals.Remove(serSignal.Key);
             }
 
             if (serSignal.Value != null)
             {
-                ctx.Logger.Debug($"Creating predicate signal {serSignal.Key}");
+                ctx.Logger.Information($"Creating predicate signal {serSignal.Key}");
                 serSignal.Value.Id = serSignal.Key;
                 serSignal.Value.CreateFor(gameObject, ctx);
             }
@@ -199,13 +214,13 @@ public class SerializedCTCModule
             {
                 if (ctx.Blocks.TryGetValue(serBlock.Key, out var block))
                 {
-                    ctx.Logger.Debug($"Deleting existing block {serBlock.Key}");
+                    ctx.Logger.Information($"Deleting existing block {serBlock.Key}");
                     serBlock.Value.Id = serBlock.Key;
                     serBlock.Value.ApplySpans(block, ctx);
                 }
                 else
                 {
-                    ctx.Logger.Debug($"Creating block {serBlock.Key}");
+                    ctx.Logger.Information($"Creating block {serBlock.Key}");
                     var blockGameObject = new GameObject(serBlock.Key.ToUpper());
                     blockGameObject.transform.parent = gameObject.transform;
 
@@ -215,7 +230,7 @@ public class SerializedCTCModule
             } 
             else if (ctx.Blocks.TryGetValue(serBlock.Key, out var block))
             {
-                ctx.Logger.Debug($"Deleting existing block {serBlock.Key}");
+                ctx.Logger.Information($"Deleting existing block {serBlock.Key}");
                 Object.DestroyImmediate(block);
                 ctx.Blocks.Remove(serBlock.Key);
             }
@@ -250,6 +265,8 @@ public class SerializedCTCModule
         
         if (Intermediate != null)
         {
+            if (string.IsNullOrEmpty(Intermediate.Id))
+                Intermediate.Id = Id;
             if (ctx.Intermediates.TryGetValue(Intermediate.Id, out var intermediate))
                 Intermediate.ApplyTo(intermediate, ctx);
             else
@@ -258,6 +275,8 @@ public class SerializedCTCModule
 
         if (Interlocking != null && ctx.ElementModified(jsonPath + ".interlocking"))
         {
+            if (string.IsNullOrEmpty(Interlocking.Id))
+                Interlocking.Id = Id;
             if (ctx.Interlockings.TryGetValue(Interlocking.Id, out var interlocking))
                 Interlocking.ApplyTo(interlocking, ctx);
             else
@@ -274,6 +293,8 @@ public class SerializedCTCModule
         
         if (Crossover != null && ctx.ElementModified(jsonPath + ".crossover"))
         {
+            if (string.IsNullOrEmpty(Crossover.Id))
+                Crossover.Id = Id;
             if (ctx.Crossovers.TryGetValue(Crossover.Id, out var crossover))
                 Crossover.ApplyTo(crossover, ctx);
             else

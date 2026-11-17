@@ -59,6 +59,7 @@ dlldata.c
 BenchmarkDotNet.Artifacts/
 
 # .NET Core
+decompiled/
 project.lock.json
 project.fragment.lock.json
 artifacts/

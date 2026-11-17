@@ -1,12 +1,12 @@
-﻿using System.Collections.Generic;
+using System.Collections.Generic;
 using System.Linq;
 using Game;
+using Game.State;
 using Model;
+using Model.Definition.Data;
 using Model.Ops;
 using Model.Ops.Definition;
 using Serilog;
-using StrangeCustoms.Tracks;
-using StrangeCustoms.Tracks.Industries;
 using UI.Builder;
 using UnityEngine;
 using ILogger = Serilog.ILogger;
@@ -14,14 +14,14 @@ using Random = UnityEngine.Random;
 
 namespace InterchangeReloader.Ops;
 
-public class InterchangeReloader : IndustryComponent, ICustomIndustryComponent
+public class InterchangeReloader : IndustryComponent
 {
     private static ILogger logger = Log.ForContext<InterchangeReloader>();
 
     public static readonly List<InterchangeReloader> Reloaders = new();
     
     public float MinCarTime { get; private set; } = 2.0f;
-    public float MaxCarTime { get; private set; } = 6.0F;
+    public float MaxCarTime { get; private set; } = 6.0f;
 
     public int MaxCars { get; private set; } = 12;
 
@@ -29,9 +29,9 @@ public class InterchangeReloader : IndustryComponent, ICustomIndustryComponent
 
     public static bool SkomActive = false;
 
-    public bool AcceptsCarsWithLoad(IOpsCar car)
+    public override bool AcceptsCarsWithLoad(Load load)
     {
-        return !Disabled && isActiveAndEnabled && !Industry.ProgressionDisabled && carTypeFilter.Matches(car.CarType);
+        return !Disabled && IsProgressionEnabled && Industry.IsProgressionEnabled;
     }
 
     public bool Disabled
@@ -40,44 +40,24 @@ public class InterchangeReloader : IndustryComponent, ICustomIndustryComponent
         set => Industry.Storage.SetInterchangeDisabled(value);
     }
 
-    public void OnEnable()
+    public InterchangeReloader()
     {
         Reloaders.Add(this);
     }
-    
-    public void OnDisable()
-    {
-        Reloaders.Remove(this);
-    }
 
-    public void SerializeComponent(SerializedComponent serializedComponent)
+    public void Populate(InterchangeReloaderDTO dto)
     {
-        serializedComponent.ExtraData?["minCarTime"] = MinCarTime;
-        serializedComponent.ExtraData?["maxCarTime"] = MaxCarTime;
-        serializedComponent.ExtraData?["maxCars"] = MaxCars;
-    }
-
-    public void DeserializeComponent(SerializedComponent serializedComponent, PatchingContext ctx)
-    {
-        if (serializedComponent.ExtraData == null)
-        {
-            return;
-        }
-        
-        serializedComponent.ExtraData.TryGetValue("minCarTime", out var minDays);
-        if (minDays != null) MinCarTime = (float)minDays;
-        serializedComponent.ExtraData.TryGetValue("maxCarTime", out var maxDays);
-        if (maxDays != null) MaxCarTime = (float)maxDays;
-        serializedComponent.ExtraData.TryGetValue("maxCars", out var maxCars);
-        if (maxCars != null) MaxCars = (int)maxCars;
-        serializedComponent.ExtraData.TryGetValue("loads", out var loads);
-        if (loads != null) ExampleLoads = loads.ToList().Select(l => ctx.GetLoad((string)l)).ToList();
+        MinCarTime = dto.minCarTime;
+        MaxCarTime = dto.maxCarTime;
+        MaxCars = dto.maxCars;
+        ExampleLoads = dto.loads?.Select(CarLoadLibrary.GetLoad).Where(l => l != null).ToList()! ?? new List<Load>();
     }
 
     protected override void OnCompleteWaybill(IIndustryContext ctx, IOpsCar car, Waybill waybill)
     {
         base.OnCompleteWaybill(ctx, car, waybill);
-        float multiplier = Industry.GetContractMultiplier() != 0 ? 1 / Industry.GetContractMultiplier() : 1.0f;
+        float contractMultiplier = Industry.Contract.HasValue && Industry.Contract.Value.Percent > 0 ? Industry.Contract.Value.Percent : 1.0f;
+        float multiplier = contractMultiplier != 0 ? 1 / contractMultiplier : 1.0f;
         var yeetTime = ctx.Now.AddingHours(Random.Range(MinCarTime * multiplier, MaxCarTime * multiplier));
         ctx.SetDateTime("yeet-" + car.Id, yeetTime);
     }
@@ -125,12 +105,12 @@ public class InterchangeReloader : IndustryComponent, ICustomIndustryComponent
 
         foreach (var industry in OpsController.Shared.AllIndustries)
         {
-            if (industry.ProgressionDisabled || !industry.HasActiveContract(now))
+            if (!industry.IsProgressionEnabled || !industry.HasActiveContract(now))
                 continue;
 
             foreach (var (component, context) in industry.EnumerateComponentContexts(0.0f))
             {
-                if (component.ProgressionDisabled || !component.carTypeFilter.Matches(car.CarType))
+                if (!component.IsProgressionEnabled || !component.carTypeFilter.Matches(car.CarType))
                     continue;
 
                 if (!IsValidTarget(component, out var load, out var orderEmpties, out var orderLoads, out var maxStorage))
@@ -139,7 +119,7 @@ public class InterchangeReloader : IndustryComponent, ICustomIndustryComponent
                 if (orderEmpties || orderLoads)
                 {
                     float inStorage = context.QuantityInStorage(load);
-                    float onOrder = context.QuantityOnOrder(load) + context.AvailableCapacityInCars(component.carTypeFilter, load);
+                    float onOrder = context.QuantityOnOrder(load) + context.AvailableCapacityInCars(load);
 
                     if (inStorage + onOrder < maxStorage)
                     {
@@ -165,7 +145,7 @@ public class InterchangeReloader : IndustryComponent, ICustomIndustryComponent
         int reorderedCars = 0;
         foreach (IOpsCar car in CarsAtPosition())
         {
-            var yeetTime = ctx.GetDateTime("yeet-" + car.Id, car.Waybill.Value.Created.AddingHours(MinCarTime));
+            var yeetTime = ctx.GetDateTime("yeet-" + car.Id, car.Waybill.HasValue ? car.Waybill.Value.Created.AddingHours(MinCarTime) : ctx.Now);
             if (yeetTime > ctx.Now || !car.Waybill.HasValue)
                 continue;
             
@@ -176,17 +156,20 @@ public class InterchangeReloader : IndustryComponent, ICustomIndustryComponent
             {
                 GenerateWaybillForCar(car, ctx, order.Value);
                 reorderedCars++;
-            } else {
+            }
+            else
+            {
                 int rd = Random.Range(0, ExampleLoads.Count + 1);
-                if (rd == ExampleLoads.Count)
-                    ctx.OrderAwayEmpty(car);
+                if (ExampleLoads.Count == 0 || rd == ExampleLoads.Count)
+                {
+                    ctx.OrderAwayEmpty(car, null, false);
+                }
                 else
                 {
                     ReflectionUtils.RestockCar(car, ExampleLoads[rd]);
-                    ctx.OrderAwayLoaded(car);
+                    ctx.OrderAwayLoaded(car, null, false);
                 }
                     
-                ctx.OrderAwayEmpty(car);
                 interchangeCars++;
             }
         }
@@ -198,14 +181,14 @@ public class InterchangeReloader : IndustryComponent, ICustomIndustryComponent
         int maxExpected = Mathf.RoundToInt(MaxCars * (SkomActive ? 0.5f : 1.0f));
         int order = maxExpected - cars;
         logger.Information($"Ordered {order} cars for {DisplayName}.");
-        if (order < 0) return;
+        if (order <= 0) return;
         for (int i = 0; i < order; i++)
         {
             int rd = Random.Range(0, ExampleLoads.Count + 1);
-            if (rd == ExampleLoads.Count)
-                ctx.OrderEmpty(carTypeFilter, null);
+            if (ExampleLoads.Count == 0 || rd == ExampleLoads.Count)
+                ctx.OrderEmpty(carTypeFilter, null, OrderQuantity.CarCount(1), null, false);
             else
-                ctx.OrderLoad(carTypeFilter, ExampleLoads[rd], null, false, out var _);
+                ctx.OrderLoad(carTypeFilter, ExampleLoads[rd], OrderQuantity.CarCount(1), null, false);
         }
     }
 
@@ -237,11 +220,22 @@ public class InterchangeReloader : IndustryComponent, ICustomIndustryComponent
     {
         var controller = OpsController.Shared;
         var tons = ReflectionUtils.RestockCar(car, order.Load);
-        var payment = order.NoPayment ? 0 : controller.PaymentForMove(this, order.Destination, (int)tons);
+        int payment = 0;
+        if (!order.NoPayment)
+        {
+            controller.TryPaymentForMove(this, order.Destination, (int)tons, out payment);
+        }
         int graceDays = controller.CalculateGraceDays(this, order.Destination);
-        Waybill waybill = new Waybill(ctx.Now, this, order.Destination, payment, false, order.Tag, graceDays);
-        TrainController.Shared.CarForId(car.Id).SetWaybill(waybill);
+        Waybill waybill = new Waybill(ctx.Now, new OpsCarPosition?(this), order.Destination, payment, false, order.Tag, graceDays);
+        TrainController.Shared.CarForId(car.Id).SetWaybill(new Waybill?(waybill));
+        StateManager.Shared.OpsHistory.RecordWaybillCreated(car.Id, waybill, GetIndustryIdForPosition(controller, waybill.Origin), GetIndustryIdForPosition(controller, new OpsCarPosition?(waybill.Destination)));
         logger.Information($"Changing the waybill of {car.DisplayName} to target {order.Destination.DisplayName}.");
+    }
+
+    private static string? GetIndustryIdForPosition(OpsController controller, OpsCarPosition? position)
+    {
+        if (!position.HasValue) return null;
+        return controller.AllIndustryComponents.FirstOrDefault(ic => ic.Identifier == position.Value.Identifier)?.Industry?.identifier;
     }
 
     public override void BuildPanel(UIPanelBuilder builder)

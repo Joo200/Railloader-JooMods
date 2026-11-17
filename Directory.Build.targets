@@ -11,7 +11,7 @@
     <Exec Command="powershell -Command &quot;(Get-Content '$(OutputPath)Definition.json') -replace '\$\(AssemblyVersion\)', '$(AssemblyVersion)' | Set-Content '$(OutputPath)Definition.json'&quot;" Condition="Exists('$(OutputPath)Definition.json')" />
     <Exec Command="powershell -Command &quot;(Get-Content '$(OutputPath)Info.json') -replace '\$\(AssemblyVersion\)', '$(AssemblyVersion)' | Set-Content '$(OutputPath)Info.json'&quot;" Condition="Exists('$(OutputPath)Info.json')" />
     <ItemGroup>
-      <DebugFiles Include="$(OutputPath)/**/*" Exclude="$(OutputPath)/**/*.pdb;$(OutputPath)/**/*.xml" />
+      <DebugFiles Include="$(OutputPath)/**/*" Exclude="$(OutputPath)/**/*.xml" />
     </ItemGroup>
     <Copy SourceFiles="@(DebugFiles)" DestinationFiles="@(DebugFiles->'$(GameModDir)\$(AssemblyName)\%(RecursiveDir)%(Filename)%(Extension)')" />
   </Target>
@@ -62,14 +62,6 @@
     
     <!-- Create the Mods directory again -->
     <MakeDir Directories="$(ModDirectory)" Condition="'$(SkipPublishing)' != 'true'" />
-
-    <!-- Move all files to the right folder -->
-    <ItemGroup>
-      <OutputFiles Include="$(OutputPath)**/*" Exclude="$(OutputPath)**/*.pdb;$(OutputPath)**/*.xml" />
-      <OutputFiles Condition="'$(AssemblyName)' == 'InterchangeReloader'" Remove="$(OutputPath)*.dll" />
-      <OutputFiles Condition="'$(AssemblyName)' == 'InterchangeReloader' AND Exists('$(OutputPath)InterchangeReloader.dll')" Include="$(OutputPath)InterchangeReloader.dll" />
-      <OutputFiles Condition="'$(AssemblyName)' == 'InterchangeReloader' AND Exists('$(OutputPath)InterchangeReloaderSkom.dll')" Include="$(OutputPath)InterchangeReloaderSkom.dll" />
-    </ItemGroup>
 
     <Copy SourceFiles="@(OutputFiles)" DestinationFiles="@(OutputFiles->'$(ModDirectory)\%(RecursiveDir)%(Filename)%(Extension)')" Condition="'$(SkipPublishing)' != 'true' AND '@(OutputFiles)' != ''" />
 

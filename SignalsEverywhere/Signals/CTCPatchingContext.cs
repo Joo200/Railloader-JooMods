@@ -18,7 +18,8 @@ public class CTCPatchingContext(Serilog.ILogger logger, IReadOnlyDictionary<stri
 
     public bool ElementModified(string key)
     {
-        return TouchedKeys.Keys.Any(s => s.ToLower().StartsWith(key.ToLower()));
+        return true;
+        //return TouchedKeys.Keys.Any(s => s.ToLower().StartsWith(key.ToLower()));
     }
     
     public CTCSignal? GetSignal(string? id)

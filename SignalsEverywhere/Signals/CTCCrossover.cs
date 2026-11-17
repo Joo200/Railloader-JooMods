@@ -79,7 +79,7 @@ public class CTCCrossover : MonoBehaviour
                 // Group is active in storage but no route is lined.
                 // This shouldn't happen under normal CTC operation but could happen on load if switches were moved.
                 _storage.SetCrossoverGroupDirection(group.groupId, CTCTrafficFilter.None);
-                Log.Debug("Crossover {id}: Group {groupId} is active in storage but no route is lined.", id, group.groupId);
+                Log.Information("Crossover {id}: Group {groupId} is active in storage but no route is lined.", id, group.groupId);
             }
         }
         
@@ -195,7 +195,7 @@ public class CTCCrossover : MonoBehaviour
 
                 if (outlet.Blocks.Contains(block))
                 {
-                    Log.Debug("Crossover {id}: Block {blockId} is active in route {routeIndex} in direction {direction}.", id, block.id, routeIndex, activeDir);
+                    Log.Information("Crossover {id}: Block {blockId} is active in route {routeIndex} in direction {direction}.", id, block.id, routeIndex, activeDir);
                     return activeDir != trafficFilter;
                 }
             }

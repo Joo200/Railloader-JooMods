@@ -31,42 +31,86 @@ public class CTCKeyValueObserver : MonoBehaviour
     public void OnEnable()
     {
         CTCPanelController controller = GetComponent<CTCPanelController>();
+        if (controller == null)
+        {
+            controller = GetComponentInParent<CTCPanelController>() ?? CTCPanelController.Shared;
+        }
+        if (controller == null)
+        {
+            logger.Warning("CTCKeyValueObserver.OnEnable: No CTCPanelController found");
+            return;
+        }
+
         var storage = controller.GetComponentInParent<SignalStorage>();
+        if (storage == null)
+        {
+            logger.Warning("CTCKeyValueObserver.OnEnable: No SignalStorage found");
+            return;
+        }
+
         _kvo = storage.GetComponent<KeyValueObject>();
-        
-        var allItems = _layout.Panel.Values.SelectMany(b => b.Sections).SelectMany(s => s.Items).ToList();
-
-        foreach (var id in allItems.Select(e => e.Interlock?.Interlock))
+        if (_kvo == null)
         {
-            if (id == null) continue;
-            _observers.Add(_kvo.Observe(CTCPanel.Button(id), e =>
+            logger.Warning("CTCKeyValueObserver.OnEnable: No KeyValueObject found on SignalStorage");
+            return;
+        }
+
+        Deactivate();
+
+        if (_layout?.Panel != null)
+        {
+            var allItems = _layout.Panel.Values.SelectMany(b => b.Sections).SelectMany(s => s.Items).ToList();
+
+            foreach (var id in allItems.Select(e => e.Interlock?.Interlock))
             {
-                if (!e.BoolValue) return;
-                if (StateManager.IsHost) HandleInterlockingExecute(id);
-                SoundHelper.PlayKlick();
-            }, false));
-        }
+                if (id == null) continue;
+                _observers.Add(_kvo.Observe(CTCPanel.Button(id), e =>
+                {
+                    if (!e.BoolValue) return;
+                    if (StateManager.IsHost) HandleInterlockingExecute(id);
+                    SoundHelper.PlayKlick();
+                }, false));
+            }
 
-        foreach (var id in allItems.Select(e => e.Crossover?.Crossover))
-        {
-            if (id == null) continue;
-            _observers.Add(_kvo.Observe(CTCPanel.Button(id), e =>
+            foreach (var id in allItems.Select(e => e.Crossover?.Crossover))
             {
-                if (!e.BoolValue) return;
-                if (StateManager.IsHost) HandleCrossoverExecute(id);
-                SoundHelper.PlayKlick();
-            }, false));
+                if (id == null) continue;
+                _observers.Add(_kvo.Observe(CTCPanel.Button(id), e =>
+                {
+                    if (!e.BoolValue) return;
+                    if (StateManager.IsHost) HandleCrossoverExecute(id);
+                    SoundHelper.PlayKlick();
+                }, false));
+            }
         }
 
-        foreach (var block in controller.AllInterlockings.Values.SelectMany(il => il.Blocks))
+        if (controller.AllInterlockings != null)
         {
-            _observers.Add(storage.ObserveBlockOccupancy(block.id, HandleInterlockBell, false));
+            foreach (var block in controller.AllInterlockings.Values.Where(il => il != null && il.Blocks != null).SelectMany(il => il.Blocks))
+            {
+                if (block != null && !string.IsNullOrEmpty(block.id))
+                    _observers.Add(storage.ObserveBlockOccupancy(block.id, HandleInterlockBell, false));
+            }
         }
         
-        foreach (var block in FindObjectsOfType<CTCCrossover>().SelectMany(co => co.routes).SelectMany(r => r.usedBlocks).Distinct())
+        var crossovers = FindObjectsOfType<CTCCrossover>();
+        if (crossovers != null)
         {
-            _observers.Add(storage.ObserveBlockOccupancy(block.id, HandleInterlockBell, false));
+            foreach (var block in crossovers.Where(co => co != null && co.routes != null)
+                                            .SelectMany(co => co.routes)
+                                            .Where(r => r.usedBlocks != null)
+                                            .SelectMany(r => r.usedBlocks)
+                                            .Where(b => b != null && !string.IsNullOrEmpty(b.id))
+                                            .Distinct())
+            {
+                _observers.Add(storage.ObserveBlockOccupancy(block.id, HandleInterlockBell, false));
+            }
         }
+    }
+
+    public void OnDisable()
+    {
+        Deactivate();
     }
 
     public void Deactivate()
@@ -94,6 +138,12 @@ public class CTCKeyValueObserver : MonoBehaviour
         if (co == null || !co.isActiveAndEnabled)
         {
             logger.Information($"Crossover {id} not found");
+            return;
+        }
+
+        if (_layout?.Panel == null)
+        {
+            logger.Warning($"Execute button clicked for crossover {id} but panel layout is null");
             return;
         }
         
@@ -156,9 +206,15 @@ public class CTCKeyValueObserver : MonoBehaviour
     {
         _resetButtonIds.Add(id);
         Invoke(nameof(ResetButtonIds), 0.5f);
-        if (!CTCPanelController.Shared.AllInterlockings.TryGetValue(id, out var il))
+        if (CTCPanelController.Shared == null || !CTCPanelController.Shared.AllInterlockings.TryGetValue(id, out var il))
         {
             logger.Warning($"Interlocking {id} not found");
+            return;
+        }
+
+        if (_layout?.Panel == null)
+        {
+            logger.Warning($"Execute button clicked for interlocking {id} but panel layout is null");
             return;
         }
 
@@ -196,8 +252,11 @@ public class CTCKeyValueObserver : MonoBehaviour
 
     private void ResetButtonIds()
     {
-        foreach (string resetButtonId in _resetButtonIds)
-            _kvo[CTCPanel.Button(resetButtonId)] = Value.Bool(false);
+        if (_kvo != null)
+        {
+            foreach (string resetButtonId in _resetButtonIds)
+                _kvo[CTCPanel.Button(resetButtonId)] = Value.Bool(false);
+        }
         _resetButtonIds.Clear();
     }
 }

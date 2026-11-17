@@ -32,8 +32,8 @@ public class CTCPanel : WindowBase
     private HashSet<string> _collapsedSections = new();
     private static SignalStorage? _storage => CTCPanelController.Shared?.GetComponentInParent<SignalStorage>();
     
-    private static CTCPanelLayoutDTO _layout => SignalsEverywhere.Shared.PanelLayout;
-    public List<string> Branches => _layout.Panel.Keys.ToList();
+    private static CTCPanelLayoutDTO? _layout => SignalsEverywhere.Shared.PanelLayout;
+    public List<string> Branches => _layout?.Panel?.Keys.ToList() ?? new List<string>();
     
     private IDisposable? _observer;
 

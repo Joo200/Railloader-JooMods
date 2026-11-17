@@ -1,4 +1,5 @@
-﻿using System.Collections.Generic;
+using System;
+using System.Collections.Generic;
 using Newtonsoft.Json;
 using Track.Data;
 using Track.Signals;
@@ -8,7 +9,7 @@ namespace SignalsEverywhere.Data;
 public class SignalsDataDTO
 {
     [JsonProperty("signals")]
-    public Dictionary<string, Dictionary<string, ModuleDTO>> Signals { get; set; } = new();
+    public Dictionary<string, Dictionary<string, ModuleDTO>> Signals { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 }
 
 public class ModuleDTO

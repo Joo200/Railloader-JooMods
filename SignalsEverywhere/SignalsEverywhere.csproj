@@ -9,11 +9,15 @@
     <GameModDir Condition="'$(GameModsDir)' != ''">$(GameModsDir)\$(AssemblyName)</GameModDir>
   </PropertyGroup>
   <ItemGroup>
+    <PackageReference Include="AssetsTools.NET" Version="3.0.5" />
     <_GameManaged Include="$(GameDir)\Railroader_Data\Managed\*.dll" Exclude="$(GameDir)\Railroader_Data\Managed\System*.dll;$(GameDir)\Railroader_Data\Managed\Mono*.dll;$(GameDir)\Railroader_Data\Managed\mscorlib.dll;$(GameDir)\Railroader_Data\Managed\netstandard.dll;$(GameDir)\Railroader_Data\Managed\Microsoft*.dll" />
     <GameAssembly Include="@(_GameManaged->'%(Filename)')" />
     <PackageReference Include="Lib.Harmony" Version="2.3.3" />
     <Content Remove="Definition.json" />
     <Content Include="Info.json" CopyToOutputDirectory="Always" />
+  </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="Resources\classdata.tpk" />
   </ItemGroup>
   <ItemGroup>
     <Content Include="Resources\CTCPanel-MainLine.json">

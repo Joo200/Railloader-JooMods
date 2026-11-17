@@ -7,12 +7,7 @@ using Game.State;
 using HarmonyLib;
 using Newtonsoft.Json;
 using NotEnoughRosters.Patches;
-#if RR2026
 using Railroader.Modding;
-#else
-using GalaSoft.MvvmLight.Messaging;
-using Railloader;
-#endif
 using Serilog;
 using UI.Builder;
 using UI.EngineRoster;
@@ -21,7 +16,6 @@ using ILogger = Serilog.ILogger;
 
 namespace NotEnoughRosters;
 
-#if RR2026
 // Railroader 2026.1 loads the mod here (Info.json "assemblies"). There's no mod settings tab: the filter editor opens
 // from the roster's "Edit Filters" button.
 public sealed class ModEntryPoint : IModEntryPoint
@@ -47,22 +41,12 @@ public class NotEnoughRosters
     private readonly string _directory;
 
     private readonly IDisposable _mapDidLoad;
-#else
-public class NotEnoughRosters : SingletonPluginBase<NotEnoughRosters>, IModTabHandler
-{
-    private readonly IModDefinition _modDefinition;
-
-    private string _directory => _modDefinition.Directory;
-
-    private string HarmonyId => _modDefinition.Id;
-#endif
 
     private readonly ILogger logger = Log.ForContext<NotEnoughRosters>();
 
     private Dictionary<string, LocomotiveFilter> _rosterFilters = new();
     private UIState<string?> _selectedFilterState = new(null);
 
-#if RR2026
     public NotEnoughRosters(string directory)
     {
         _directory = directory;
@@ -70,15 +54,6 @@ public class NotEnoughRosters : SingletonPluginBase<NotEnoughRosters>, IModTabHa
         _rosterFilters = GetRoasters(Path.Combine(_directory, "trains.json"));
         _mapDidLoad = EventBus.Subscribe<MapDidLoadEvent>(ml => CreateWindows());
     }
-#else
-    public NotEnoughRosters(IModdingContext moddingContext, IModDefinition self)
-    {
-        _modDefinition = self;
-
-        _rosterFilters = GetRoasters(Path.Combine(_directory, "trains.json"));
-        Messenger.Default.Register<MapDidLoadEvent>(this, ml => CreateWindows());
-    }
-#endif
 
     private void CreateWindows()
     {
@@ -281,21 +256,13 @@ public class NotEnoughRosters : SingletonPluginBase<NotEnoughRosters>, IModTabHa
         SaveRoasters();
     }
 
-#if RR2026
     public void OnEnable()
-#else
-    public override void OnEnable()
-#endif
     {
         var harmony = new Harmony(HarmonyId);
         harmony.PatchCategory("NotEnoughRosters");
     }
 
-#if RR2026
     public void OnDisable()
-#else
-    public override void OnDisable()
-#endif
     {
         var harmony = new Harmony(HarmonyId);
         harmony.UnpatchCategory("NotEnoughRosters");

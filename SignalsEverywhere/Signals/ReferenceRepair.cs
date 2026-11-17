@@ -120,7 +120,7 @@ public static class ReferenceRepair
             return o;
         }
         _fixed++;
-        logger.Debug($"{where}: relinked '{id}' to the rebuilt one");
+        logger.Information($"{where}: relinked '{id}' to the rebuilt one");
         return (T)live;
     }
 
