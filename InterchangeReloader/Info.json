@@ -1,0 +1,11 @@
+{
+  "identifier": "joo/interchange-reloader",
+  "version": "$(AssemblyVersion)",
+  "name": "InterchangeReloader",
+  "author": "Joo200",
+  "description": "Adds automated interchange reloader industry components.",
+  "assemblies": ["InterchangeReloader.dll"],
+  "dependencies": {
+    "required": ["rr/game"]
+  }
+}
