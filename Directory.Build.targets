@@ -70,55 +70,10 @@
     <Copy SourceFiles="@(OutputFiles)" DestinationFiles="@(OutputFiles->'$(ModDirectory)\%(RecursiveDir)%(Filename)%(Extension)')" Condition="'$(SkipPublishing)' != 'true' AND '@(OutputFiles)' != ''" />
 
     <!-- Zip it up -->
-    <Exec Command="pwsh -Command &quot;Compress-Archive -Path '$(ModsDirectory)' -Destination '$(ZipName)'&quot;" Condition="'$(SkipZip)' != 'true' AND '$(SkipPublishing)' != 'true'" />
+    <Exec Command="pwsh -Command &quot;Compress-Archive -Path '$(ModDirectory)' -Destination '$(ZipName)'&quot;" Condition="'$(SkipZip)' != 'true' AND '$(SkipPublishing)' != 'true'" />
     
     <!-- Move them to the game directory -->
     <Copy SourceFiles="@(OutputFiles)" DestinationFiles="@(OutputFiles->'$(GameModDir)\$(AssemblyName)\%(RecursiveDir)%(Filename)%(Extension)')" Condition="'$(SkipPublishing)' != 'true'" />
-  </Target>
-  <Target Name="PublishReleaseTarget" AfterTargets="PrepareForPublishing" Condition="'$(Configuration)' == 'PublishRelease' AND '$(AssemblyName)' == 'ColorPatcher'">
-    <PropertyGroup>
-      <RepoUrl>git@github.com:Joo200/Railloader-JooMods.git</RepoUrl>
-      <!-- Create a tag based on the year, day of year, hh and mm in utc -->
-      <PublishTag>$([System.DateTime]::UtcNow.ToString(yy))$([System.DateTime]::UtcNow.DayOfYear.ToString("000")).$([System.DateTime]::UtcNow.ToString("Hmm").TrimStart('0'))</PublishTag>
-    </PropertyGroup>
-
-    <ItemGroup>
-      <ZipFiles Include="..\bin\*.zip" />
-    </ItemGroup>
-
-    <!-- 1. Remove every content in the bin directory -->
-    <!-- This is handled by a separate target that runs BeforeBuild -->
-
-    <!-- 2. Validate that the project is not dirty (no uncommited git changes) -->
-    <Exec Command="git diff --quiet" IgnoreExitCode="false">
-      <Output TaskParameter="ExitCode" PropertyName="GitDiffExitCode" />
-    </Exec>
-    <Error Text="Project is dirty. Please commit or stash your changes before publishing." Condition="'$(GitDiffExitCode)' != '0'" />
-
-    <!-- 3. Validate that the commit is pushed to github -->
-    <!-- Check if the current local branch is in sync with its remote tracking branch -->
-    <Exec Command="powershell -Command &quot;if (git status -uno | Select-String 'Your branch is ahead of') { Write-Error 'Current branch has unpushed commits.'; exit 1 }&quot;" IgnoreExitCode="false" />
-
-    <!-- 4. Build the project as release -->
-    <!-- This is already happening because this target runs AfterBuild in PublishRelease configuration -->
-
-    <!-- 5. Create a release and upload every zip file in bin directory -->
-    <Message Text="Checking if GitHub release $(PublishTag) exists..." Importance="high" />
-    <Exec Command="powershell -Command &quot;gh release view $(PublishTag) --repo $(RepoUrl)&quot;" IgnoreExitCode="true">
-      <Output TaskParameter="ExitCode" PropertyName="ReleaseExistsExitCode" />
-    </Exec>
-
-    <Message Text="Creating GitHub release $(PublishTag) and uploading zips..." Importance="high" Condition="'$(ReleaseExistsExitCode)' != '0'" />
-    <Exec Command="powershell -Command &quot;$zips = Get-ChildItem ..\bin\*.zip | Select-Object -ExpandProperty FullName; if ($zips) { gh release create $(PublishTag) --title 'Release $(PublishTag)' --notes 'Manual release' $zips } else { gh release create $(PublishTag) --title 'Release $(PublishTag)' --notes 'Manual release' }&quot;" Condition="'$(ReleaseExistsExitCode)' != '0'" />
-
-    <Message Text="Uploading zips to existing GitHub release $(PublishTag)..." Importance="high" Condition="'$(ReleaseExistsExitCode)' == '0'" />
-    <Exec Command="powershell -Command &quot;$zips = Get-ChildItem ..\bin\*.zip | Select-Object -ExpandProperty FullName; if ($zips) { gh release upload $(PublishTag) $zips --clobber }&quot;" Condition="'$(ReleaseExistsExitCode)' == '0'" />
-  </Target>
-
-  <Target Name="CleanBinBeforePublish" BeforeTargets="BeforeBuild" Condition="'$(Configuration)' == 'PublishRelease' AND '$(AssemblyName)' == 'TimeSyncMod'">
-    <Message Text="Cleaning bin directory before PublishRelease..." Importance="high" />
-    <RemoveDir Directories="..\bin" ContinueOnError="true" />
-    <MakeDir Directories="..\bin" />
   </Target>
 
   <Target Name="CleanOutputBeforeBuild" BeforeTargets="BeforeBuild" Condition="'$(Configuration)' == 'Release' OR '$(Configuration)' == 'PublishRelease'">

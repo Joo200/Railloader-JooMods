@@ -1,0 +1,36 @@
+<Project>
+  <Target Name="CleanBinBeforePublish" BeforeTargets="Build" Condition="'$(Configuration)' == 'PublishRelease' AND '$(SkipPublishing)' != 'true' AND '$(SkipZip)' != 'true'">
+    <Message Text="Cleaning release zip files before PublishRelease..." Importance="high" />
+    <ItemGroup>
+      <OldReleaseZips Include="$(MSBuildThisFileDirectory)bin\*.zip" />
+    </ItemGroup>
+    <Delete Files="@(OldReleaseZips)" />
+  </Target>
+
+  <Target Name="PublishReleaseTarget" AfterTargets="Build" Condition="'$(Configuration)' == 'PublishRelease' AND '$(SkipPublishing)' != 'true' AND '$(SkipZip)' != 'true'">
+    <PropertyGroup>
+      <RepoUrl>Joo200/Railloader-JooMods</RepoUrl>
+      <PublishTag>$([System.DateTime]::UtcNow.ToString(yy))$([System.DateTime]::UtcNow.DayOfYear.ToString("000")).$([System.DateTime]::UtcNow.ToString("Hmm").TrimStart('0'))</PublishTag>
+    </PropertyGroup>
+
+    <Exec Command="git diff --quiet" />
+    <Exec Command="git diff --cached --quiet" />
+    <Exec Command="powershell -Command &quot;if (git status -uno | Select-String 'Your branch is ahead of') { Write-Error 'Current branch has unpushed commits.'; exit 1 }&quot;" />
+
+    <ItemGroup>
+      <ZipFiles Include="$(MSBuildThisFileDirectory)bin\*.zip" />
+    </ItemGroup>
+    <Error Text="No release zip files were generated." Condition="'@(ZipFiles)' == ''" />
+
+    <Message Text="Checking if GitHub release $(PublishTag) exists..." Importance="high" />
+    <Exec Command="gh release view $(PublishTag) --repo $(RepoUrl)" IgnoreExitCode="true">
+      <Output TaskParameter="ExitCode" PropertyName="ReleaseExistsExitCode" />
+    </Exec>
+
+    <Message Text="Creating GitHub release $(PublishTag) and uploading zips..." Importance="high" Condition="'$(ReleaseExistsExitCode)' != '0'" />
+    <Exec Command="gh release create $(PublishTag) @(ZipFiles->'&quot;%(FullPath)&quot;', ' ') --repo $(RepoUrl) --title &quot;Release $(PublishTag)&quot; --notes &quot;Manual release&quot;" Condition="'$(ReleaseExistsExitCode)' != '0'" />
+
+    <Message Text="Uploading zips to existing GitHub release $(PublishTag)..." Importance="high" Condition="'$(ReleaseExistsExitCode)' == '0'" />
+    <Exec Command="gh release upload $(PublishTag) @(ZipFiles->'&quot;%(FullPath)&quot;', ' ') --repo $(RepoUrl) --clobber" Condition="'$(ReleaseExistsExitCode)' == '0'" />
+  </Target>
+</Project>
