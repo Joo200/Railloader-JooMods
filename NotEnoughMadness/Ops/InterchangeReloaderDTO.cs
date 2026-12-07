@@ -1,7 +1,7 @@
 using System.Collections.Generic;
 using Model.Ops.Data;
 
-namespace InterchangeReloader.Ops;
+namespace NotEnoughMadness.Ops;
 
 public class InterchangeReloaderDTO : IndustryComponentDTO
 {

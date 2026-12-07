@@ -38,6 +38,10 @@ public class NotEnoughRosters
 
     public static NotEnoughRosters Shared { get; internal set; } = null!;
 
+    public static bool OverrideRoster { get; set; } = true;
+
+    public static bool HideOther { get; set; }
+
     private readonly string _directory;
 
     private readonly IDisposable _mapDidLoad;
@@ -47,6 +51,8 @@ public class NotEnoughRosters
     private Dictionary<string, LocomotiveFilter> _rosterFilters = new();
     private UIState<string?> _selectedFilterState = new(null);
 
+    public Dictionary<string, LocomotiveFilter> RosterFilters => _rosterFilters;
+
     public NotEnoughRosters(string directory)
     {
         _directory = directory;
@@ -55,13 +61,9 @@ public class NotEnoughRosters
         _mapDidLoad = EventBus.Subscribe<MapDidLoadEvent>(ml => CreateWindows());
     }
 
-        var file = Path.Combine(self.Directory, "trains.json");
-        _rosterFilters = GetRoasters(file);
-        Messenger.Default.Register<MapDidLoadEvent>(this, ml =>
-        {
-            NotEnoughRosterPanel.CreateInstance(_rosterFilters);
-            NotEnoughRostersSettingsWindow.CreateInstance();
-        });
+    private void CreateWindows()
+    {
+        NotEnoughRostersSettingsWindow.CreateInstance();
     }
 
     // The filter editor lives in its own window: a list/detail view collapses when a host
@@ -80,9 +82,11 @@ public class NotEnoughRosters
 
     internal static void ToggleOriginalRoster()
     {
-        EngineRosterPanel_Toggle_Patch.DisablePatch = true;
-        EngineRosterPanel.Toggle();
-        EngineRosterPanel_Toggle_Patch.DisablePatch = false;
+        OverrideRoster = !OverrideRoster;
+        if (EngineRosterPanel.Shared != null)
+        {
+            Traverse.Create(EngineRosterPanel.Shared).Method("Rebuild").GetValue();
+        }
     }
 
     internal void BuildFilterEditor(UIPanelBuilder builder, Action rebuildAll)
@@ -154,20 +158,27 @@ public class NotEnoughRosters
 
         builder.HStack(hs =>
         {
+            hs.AddLabel("Allow Duplicates").Tooltip("Allow duplicates", "Allow locomotives in this section to also appear in other filter sections.");
+            hs.AddToggle(() => filter?.AllowDuplicates ?? true, v =>
+            {
+                filter.AllowDuplicates = v;
+                SaveRoasters();
+            });
+            hs.Spacer(16f);
             hs.AddLabel("Passenger").Tooltip("Always show passenger locomotives", "Enable this option to always show passenger trains in this section.");
             hs.AddToggle(() => filter?.IsPassenger ?? false, v =>
             {
                 filter.IsPassenger = v;
                 SaveRoasters();
             });
-            hs.Spacer(20f);
+            hs.Spacer(16f);
             hs.AddLabel("Skip MU").Tooltip("Skip MU locomotives", "Enable this option to skip MU trains in this section.");
             hs.AddToggle(() => filter?.SkipMu ?? false, v =>
             {
                 filter.SkipMu = v;
                 SaveRoasters();
             });
-            hs.Spacer(20f);
+            hs.Spacer(16f);
             hs.AddLabel("Show MU").Tooltip("Show MU locomotives", "Enable this option to show MU trains in this section.");
             hs.AddToggle(() => filter?.ShowMu ?? false, v =>
             {
@@ -309,6 +320,11 @@ public class NotEnoughRosters
         var file = Path.Combine(_directory, "trains.json");
         var json = JsonConvert.SerializeObject(_rosterFilters, Formatting.Indented);
         File.WriteAllText(file, json);
+
+        if (EngineRosterPanel.Shared != null)
+        {
+            Traverse.Create(EngineRosterPanel.Shared).Method("Rebuild").GetValue();
+        }
     }
 
     private Dictionary<string, LocomotiveFilter> GetRoasters(string file)

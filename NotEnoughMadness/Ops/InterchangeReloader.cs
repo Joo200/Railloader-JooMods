@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Game;
 using Game.State;
+using NotEnoughMadness.Patches;
 using Model;
 using Model.Definition.Data;
 using Model.Ops;
@@ -12,7 +13,7 @@ using UnityEngine;
 using ILogger = Serilog.ILogger;
 using Random = UnityEngine.Random;
 
-namespace InterchangeReloader.Ops;
+namespace NotEnoughMadness.Ops;
 
 public class InterchangeReloader : IndustryComponent
 {
@@ -26,8 +27,6 @@ public class InterchangeReloader : IndustryComponent
     public int MaxCars { get; private set; } = 12;
 
     public List<Load> ExampleLoads { get; private set; } = new();
-
-    public static bool SkomActive = false;
 
     public override bool AcceptsCarsWithLoad(Load load)
     {
@@ -65,78 +64,33 @@ public class InterchangeReloader : IndustryComponent
     private struct Order
     {
         public Load? Load;
-        public IndustryComponent Destination;
+        public OpsCarPosition Destination;
         public bool NoPayment;
         public string? Tag;
     }
 
-    private static bool IsValidTarget(IndustryComponent component, out Load? load, out bool orderEmpties, out bool orderLoads, out float maxStorage)
-    {
-        load = null;
-        orderEmpties = false;
-        orderLoads = false;
-        maxStorage = 0f;
-        switch (component)
-        {
-            case IndustryLoader industryLoader:
-                load = industryLoader.load;
-                orderEmpties = industryLoader.orderEmpties;
-                maxStorage = industryLoader.maxStorage;
-                return true;
-            case IndustryUnloader industryUnloader:
-                load = industryUnloader.load;
-                orderLoads = industryUnloader.orderLoads;
-                maxStorage = industryUnloader.maxStorage;
-                return true;
-            case TeleportLoadingIndustry teleportLoadingIndustry:
-                load = teleportLoadingIndustry.load;
-                orderEmpties = teleportLoadingIndustry.orderEmpties;
-                maxStorage = teleportLoadingIndustry.maxStorage;
-                return true;
-            default:
-                return false;
-        }
-    }
-
     private Order? FindOrderForCar(IOpsCar car)
     {
-        var candidates = new List<Order>();
-        var now = TimeWeather.Now;
-
-        foreach (var industry in OpsController.Shared.AllIndustries)
+        OpsController_WaybillCarToInterchange_Patch.CaptureOrders(OpsController.Shared);
+        foreach (var order in OpsController_WaybillCarToInterchange_Patch.CaughtOrders)
         {
-            if (!industry.IsProgressionEnabled || !industry.HasActiveContract(now))
+            var criteria = order.Criteria;
+            if (order.Position.Equals((OpsCarPosition)this) ||
+                (criteria.CarTypeFilter != null && !criteria.CarTypeFilter.Matches(car.CarType)))
                 continue;
 
-            foreach (var (component, context) in industry.EnumerateComponentContexts(0.0f))
+            if (!criteria.IsEmpty && (criteria.Load == null || !ReflectionUtils.CanRestockCar(car, criteria.Load)))
+                continue;
+
+            return new Order
             {
-                if (!component.IsProgressionEnabled || !component.carTypeFilter.Matches(car.CarType))
-                    continue;
-
-                if (!IsValidTarget(component, out var load, out var orderEmpties, out var orderLoads, out var maxStorage))
-                    continue;
-
-                if (orderEmpties || orderLoads)
-                {
-                    float inStorage = context.QuantityInStorage(load);
-                    float onOrder = context.QuantityOnOrder(load) + context.AvailableCapacityInCars(load);
-
-                    if (inStorage + onOrder < maxStorage)
-                    {
-                        candidates.Add(new Order
-                        {
-                            Load = orderLoads ? load : null,
-                            Destination = component,
-                            NoPayment = false,
-                            Tag = null
-                        });
-                    }
-                }
-            }
+                Load = criteria.IsEmpty ? null : criteria.Load,
+                Destination = order.Position,
+                NoPayment = order.NoPayment,
+                Tag = order.OrderTag
+            };
         }
-
-        if (candidates.Count == 0) return null;
-        return candidates[Random.Range(0, candidates.Count)];
+        return null;
     }
 
     public override void Service(IIndustryContext ctx)
@@ -178,9 +132,9 @@ public class InterchangeReloader : IndustryComponent
     public override void OrderCars(IIndustryContext ctx)
     {
         int cars = ctx.NumberOfCarsOnOrderForTag(null);
-        int maxExpected = Mathf.RoundToInt(MaxCars * (SkomActive ? 0.5f : 1.0f));
+        int maxExpected = Mathf.RoundToInt(MaxCars);
         int order = maxExpected - cars;
-        logger.Information($"Ordered {order} cars for {DisplayName}.");
+        logger.Debug($"Ordered {order} cars for {DisplayName}.");
         if (order <= 0) return;
         for (int i = 0; i < order; i++)
         {

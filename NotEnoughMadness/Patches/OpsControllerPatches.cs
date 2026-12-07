@@ -8,7 +8,7 @@ using Model;
 using Model.Ops;
 using Model.Ops.Definition;
 
-namespace InterchangeReloader.Patches;
+namespace NotEnoughMadness.Patches;
 
 [HarmonyPatch(typeof(OpsController), "WaybillCarToInterchange")]
 public static class OpsController_WaybillCarToInterchange_Patch
@@ -27,17 +27,9 @@ public static class OpsController_WaybillCarToInterchange_Patch
 
     public static bool Prefix(OpsController __instance, IOpsCar car, OpsCarPosition carPosition, string orderTag, bool noPayment)
     {
-        CaughtOrders.Clear();
-        IsCatchingOrders = true;
-        try
-        {
-            __instance.RequestIndustriesOrderCars();
-        }
-        finally
-        {
-            IsCatchingOrders = false;
-        }
-        CaughtOrders.Shuffle(OpsController.Shared.Random);
+        
+        
+        CaptureOrders(__instance);
 
         var modelCar = TrainController.Shared.CarForId(car.Id);
         for (int i = 0; i < CaughtOrders.Count; i++)
@@ -62,6 +54,21 @@ public static class OpsController_WaybillCarToInterchange_Patch
         }
 
         return true;
+    }
+
+    public static void CaptureOrders(OpsController controller)
+    {
+        CaughtOrders.Clear();
+        IsCatchingOrders = true;
+        try
+        {
+            controller.RequestIndustriesOrderCars();
+        }
+        finally
+        {
+            IsCatchingOrders = false;
+        }
+        CaughtOrders.Shuffle(controller.Random);
     }
 
     private static string? GetIndustryIdForPosition(OpsController controller, OpsCarPosition? position)

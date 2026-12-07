@@ -11,7 +11,7 @@ namespace NotEnoughRosters;
 
 public class LocomotiveFilter
 {
-    private readonly ILogger logger = Log.ForContext<NotEnoughRosterPanel>();
+    private readonly ILogger logger = Log.ForContext<LocomotiveFilter>();
 
     [JsonProperty("names")] public List<string> Names { get; set; } = new();
 
@@ -22,6 +22,10 @@ public class LocomotiveFilter
     [JsonProperty("skipMu")] public bool SkipMu { get; set; } = true;
 
     [JsonProperty("showMu")] public bool ShowMu { get; set; }
+
+    [JsonProperty("allowDuplicates")] public bool AllowDuplicates { get; set; } = true;
+
+    [JsonIgnore] public bool Hide { get; set; }
 
     public bool Matches(BaseLocomotive locomotive)
     {

@@ -1,0 +1,11 @@
+{
+  "identifier": "joo/notenoughmadness",
+  "version": "$(AssemblyVersion)",
+  "name": "NotEnoughMadness",
+  "author": "Joo200",
+  "description": "Randomly redirects interchange-bound freight to matching industry orders and adds an automated interchange reloader.",
+  "assemblies": ["NotEnoughMadness.dll"],
+  "dependencies": {
+    "required": ["rr/game"]
+  }
+}

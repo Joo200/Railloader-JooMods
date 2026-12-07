@@ -317,10 +317,9 @@ public static class SignalsEditorManager
 
     public static bool TryResolveLocation(string? str, out Location location, Graph? graph = null)
     {
-        graph ??= Graph.Shared;
         location = default;
         if (graph == null || string.IsNullOrEmpty(str)) return false;
-        return TrackSpanReferences.TryResolveLocation(graph, str, out location);
+        return Graph.Shared.TryResolveLocation(str, out location);
     }
 
     public static bool TryParseLocationString(string? str, out string segmentId, out float distance)
@@ -330,7 +329,7 @@ public static class SignalsEditorManager
         if (string.IsNullOrEmpty(str)) return false;
 
         var graph = Graph.Shared;
-        if (graph != null && TrackSpanReferences.TryResolveLocation(graph, str, out var loc))
+        if (graph != null && graph.TryResolveLocation(str, out var loc))
         {
             segmentId = loc.segment?.id ?? "";
             distance = loc.distance;

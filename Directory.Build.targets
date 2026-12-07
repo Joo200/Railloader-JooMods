@@ -60,6 +60,10 @@
     <RemoveDir Directories="$(ModsDirectory)"  ContinueOnError="true" Condition="'$(SkipPublishing)' != 'true'" />
     <Delete Files="@(OldZips)" Condition="'$(SkipPublishing)' != 'true'" />
     
+    <ItemGroup>
+      <OutputFiles Include="$(OutputPath)/**/*" Exclude="$(OutputPath)/**/*.xml;$(ModsDirectory)/**/*" />
+    </ItemGroup>
+
     <!-- Create the Mods directory again -->
     <MakeDir Directories="$(ModDirectory)" Condition="'$(SkipPublishing)' != 'true'" />
 

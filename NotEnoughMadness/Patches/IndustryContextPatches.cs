@@ -1,7 +1,7 @@
 using HarmonyLib;
 using Model.Ops;
 
-namespace InterchangeReloader.Patches;
+namespace NotEnoughMadness.Patches;
 
 [HarmonyPatch(typeof(IndustryContext), nameof(IndustryContext.PortionOfDayUntilNextRegularService), MethodType.Getter)]
 public static class IndustryContext_PortionOfDayUntilNextRegularService_Patch

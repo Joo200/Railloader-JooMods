@@ -16,8 +16,8 @@ Extends the game's signaling logic with custom blocks, signals, and interlocking
 ### [ColorPatcher](ColorPatcher/docs/README.md)
 Allows for patching colors within the game.
 
-### [InterchangeReloader](InterchangeReloader/docs/README.md)
-Provides functionality related to reloading interchanges.
+### [NotEnoughMadness](NotEnoughMadness/docs/README.md)
+Randomizes freight destinations by redirecting interchange-bound cars to matching industry orders, and adds an automated interchange reloader.
 
 ### [NotEnoughRosters](NotEnoughRosters/)
 A mod to address roster limitations.

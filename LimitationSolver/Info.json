@@ -1,0 +1,11 @@
+{
+  "identifier": "joo/limitation-solver",
+  "version": "$(AssemblyVersion)",
+  "name": "LimitationSolver",
+  "author": "Joo200",
+  "description": "Patches Railroader to solve various limitations and issues.",
+  "assemblies": ["LimitationSolver.dll"],
+  "dependencies": {
+    "required": ["rr/game"]
+  }
+}

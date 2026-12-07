@@ -1,7 +1,7 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk" DefaultTargets="Build">
   <PropertyGroup>
     <MajorVersion>1</MajorVersion>
-    <MinorVersion>4</MinorVersion>
+    <MinorVersion>5</MinorVersion>
     <Configurations>Debug;Release;PublishRelease</Configurations>
     <Platforms>AnyCPU</Platforms>
   </PropertyGroup>

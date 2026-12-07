@@ -2,22 +2,21 @@ using System.Reflection;
 using HarmonyLib;
 using Railroader.Modding;
 
-namespace InterchangeReloader;
+namespace NotEnoughMadness;
 
-public class InterchangeReloaderMod : IModEntryPoint
+public class NotEnoughMadnessMod : IModEntryPoint
 {
     private Harmony? _harmony;
 
     public void OnModLoad(IModContext context)
     {
-        context.Log.Info("Loading InterchangeReloader");
-        _harmony = new Harmony("joo/interchange-reloader");
+        _harmony = new Harmony("joo/notenoughmadness");
         _harmony.PatchAll(Assembly.GetExecutingAssembly());
     }
 
     public void OnModUnload()
     {
-        _harmony?.UnpatchAll("joo/interchange-reloader");
+        _harmony?.UnpatchAll("joo/notenoughmadness");
         _harmony = null;
     }
 }

@@ -1,9 +1,9 @@
 using HarmonyLib;
 using Model.Ops;
 using Model.Ops.Data;
-using InterchangeReloader.Ops;
+using NotEnoughMadness.Ops;
 
-namespace InterchangeReloader.Patches;
+namespace NotEnoughMadness.Patches;
 
 [HarmonyPatch(typeof(IndustryDataLoader), "CreateComponentByKind")]
 public static class IndustryDataLoader_CreateComponentByKind_Patch

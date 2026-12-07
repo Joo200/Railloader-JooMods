@@ -4,7 +4,7 @@
   "name": "NotEnoughRosters",
   "author": "Joo",
   "description": "Splits the engine roster into sections by filters (trains.json).",
-  "scope": "client",
+  "scope": "optional",
   "assemblies": ["NotEnoughRosters.dll"],
   "dependencies": {
     "required": ["rr/game"]

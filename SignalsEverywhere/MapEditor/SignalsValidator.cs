@@ -138,7 +138,7 @@ public static class SignalsValidator
                                         Message = $"Span {sIdx + 1} lower endpoint is not set."
                                     });
                                 }
-                                else if (graph != null && !TrackSpanReferences.TryResolveLocation(graph, span.lower, out _))
+                                else if (graph != null && !graph.TryResolveLocation(span.lower, out _))
                                 {
                                     issues.Add(new ValidationIssue
                                     {
@@ -169,7 +169,7 @@ public static class SignalsValidator
                                         Message = $"Span {sIdx + 1} upper endpoint is not set."
                                     });
                                 }
-                                else if (graph != null && !TrackSpanReferences.TryResolveLocation(graph, span.upper, out _))
+                                else if (graph != null && !graph.TryResolveLocation(span.upper, out _))
                                 {
                                     issues.Add(new ValidationIssue
                                     {
@@ -651,7 +651,7 @@ public static class SignalsValidator
         }
 
         // TODO: DescribeEndpointProblem
-        if (graph != null && !TrackSpanReferences.TryResolveLocation(graph, loc.locationString, out _))
+        if (graph != null && !graph.TryResolveLocation(loc.locationString, out _))
         {
             issues.Add(new ValidationIssue
             {

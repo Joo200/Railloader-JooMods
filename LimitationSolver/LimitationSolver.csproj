@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+    <PropertyGroup>
+        <MajorVersion>1</MajorVersion>
+        <MinorVersion>0</MinorVersion>
+        <Configurations>Debug;Release;PublishRelease</Configurations>
+        <Platforms>AnyCPU</Platforms>
+        <PackageId>LimitationSolver</PackageId>
+        <AssemblyName>LimitationSolver</AssemblyName>
+        <RootNamespace>LimitationSolver</RootNamespace>
+    </PropertyGroup>
+    <PropertyGroup>
+        <DefineConstants>$(DefineConstants);RR2026</DefineConstants>
+        <GameModDir Condition="'$(GameModsDir)' != ''">$(GameModsDir)\$(AssemblyName)</GameModDir>
+    </PropertyGroup>
+    <ItemGroup>
+        <_GameManaged Include="$(GameDir)\Railroader_Data\Managed\*.dll" Exclude="$(GameDir)\Railroader_Data\Managed\System*.dll;$(GameDir)\Railroader_Data\Managed\Mono*.dll;$(GameDir)\Railroader_Data\Managed\mscorlib.dll;$(GameDir)\Railroader_Data\Managed\netstandard.dll;$(GameDir)\Railroader_Data\Managed\Microsoft*.dll"/>
+        <GameAssembly Include="@(_GameManaged->'%(Filename)')"/>
+        <PackageReference Include="Lib.Harmony" Version="2.3.3"/>
+        <Content Include="Info.json" CopyToOutputDirectory="Always"/>
+        <Content Remove="Definition.json"/>
+    </ItemGroup>
+</Project>

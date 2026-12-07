@@ -6,10 +6,17 @@ using Model.Definition.Data;
 using Model.Ops.Definition;
 using UnityEngine;
 
-namespace InterchangeReloader.Ops;
+namespace NotEnoughMadness.Ops;
 
 public static class ReflectionUtils
 {
+    public static bool CanRestockCar(IOpsCar car, Load load)
+    {
+        if (car is not OpsCarAdapter adapter) return false;
+        var loadSlots = typeof(OpsCarAdapter).GetField("_loadSlots", BindingFlags.Instance | BindingFlags.NonPublic)?.GetValue(adapter) as List<LoadSlot>;
+        return loadSlots != null && loadSlots.Exists(slot => slot.LoadRequirementsMatch(load) && slot.LoadUnits == load.units);
+    }
+
     public static float RestockCar(IOpsCar car, Load? load)
     {
         if (car is not OpsCarAdapter adapter)

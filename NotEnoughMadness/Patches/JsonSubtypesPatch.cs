@@ -3,9 +3,9 @@ using HarmonyLib;
 using JsonSubTypes;
 using Model.Ops.Data;
 using Newtonsoft.Json.Linq;
-using InterchangeReloader.Ops;
+using NotEnoughMadness.Ops;
 
-namespace InterchangeReloader.Patches;
+namespace NotEnoughMadness.Patches;
 
 [HarmonyPatch(typeof(JsonSubtypes), "GetTypeFromDiscriminatorValue")]
 public static class JsonSubtypesPatch
