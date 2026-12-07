@@ -35,7 +35,7 @@
   </ItemGroup>
 
   <!-- Publish the mod as a neat zip file -->
-  <Target Name="PrepareForPublishing" AfterTargets="AfterBuild" Condition="'$(Configuration)' == 'Release' OR '$(Configuration)' == 'PublishRelease'">    
+  <Target Name="PrepareForPublishing" AfterTargets="AfterBuild" Condition="'$(IsReleaseCoordinator)' != 'true' AND ('$(Configuration)' == 'Release' OR '$(Configuration)' == 'PublishRelease')">
     <!-- Replace $(AssemblyVersion) with the actual version -->
     <Exec Command="powershell -Command &quot;(Get-Content '$(OutputPath)Definition.json') -replace '\$\(AssemblyVersion\)', '$(AssemblyVersion)' | Set-Content '$(OutputPath)Definition.json'&quot;" Condition="Exists('$(OutputPath)Definition.json')" />
     <Exec Command="powershell -Command &quot;(Get-Content '$(OutputPath)Info.json') -replace '\$\(AssemblyVersion\)', '$(AssemblyVersion)' | Set-Content '$(OutputPath)Info.json'&quot;" Condition="Exists('$(OutputPath)Info.json')" />
@@ -53,14 +53,14 @@
     <MakeDir Directories="$(PublishPath)" Condition="'$(SkipPublishing)' != 'true'" />
     
     <!-- Remove the old Mods directory, and Zips file if any is lying around -->
-    <ItemGroup>
+    <ItemGroup Condition="'$(SkipPublishing)' != 'true'">
       <OldZips Include="$(PublishPath)\$(AssemblyName)_*.zip" />
     </ItemGroup>
     
     <RemoveDir Directories="$(ModsDirectory)"  ContinueOnError="true" Condition="'$(SkipPublishing)' != 'true'" />
     <Delete Files="@(OldZips)" Condition="'$(SkipPublishing)' != 'true'" />
     
-    <ItemGroup>
+    <ItemGroup Condition="'$(SkipPublishing)' != 'true'">
       <OutputFiles Include="$(OutputPath)/**/*" Exclude="$(OutputPath)/**/*.xml;$(ModsDirectory)/**/*" />
     </ItemGroup>
 

@@ -22,6 +22,8 @@ Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "CustomSpawnPoints", "Custom
 EndProject
 Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "LimitationSolver", "LimitationSolver\LimitationSolver.csproj", "{D8AF68AB-7D2F-47E1-8418-7E86A83793E8}"
 EndProject
+Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "ReleaseCoordinator", "ReleaseCoordinator\ReleaseCoordinator.csproj", "{A17C7330-7F15-493F-A4B5-CF924DF77911}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -62,6 +64,10 @@ Global
 		{D8AF68AB-7D2F-47E1-8418-7E86A83793E8}.Release|Any CPU.Build.0 = Release|Any CPU
 		{D8AF68AB-7D2F-47E1-8418-7E86A83793E8}.PublishRelease|Any CPU.ActiveCfg = PublishRelease|Any CPU
 		{D8AF68AB-7D2F-47E1-8418-7E86A83793E8}.PublishRelease|Any CPU.Build.0 = PublishRelease|Any CPU
+		{A17C7330-7F15-493F-A4B5-CF924DF77911}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{A17C7330-7F15-493F-A4B5-CF924DF77911}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{A17C7330-7F15-493F-A4B5-CF924DF77911}.PublishRelease|Any CPU.ActiveCfg = PublishRelease|Any CPU
+		{A17C7330-7F15-493F-A4B5-CF924DF77911}.PublishRelease|Any CPU.Build.0 = PublishRelease|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE

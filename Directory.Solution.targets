@@ -1,13 +1,5 @@
 <Project>
-  <Target Name="CleanBinBeforePublish" BeforeTargets="Build" Condition="'$(Configuration)' == 'PublishRelease' AND '$(SkipPublishing)' != 'true' AND '$(SkipZip)' != 'true'">
-    <Message Text="Cleaning release zip files before PublishRelease..." Importance="high" />
-    <ItemGroup>
-      <OldReleaseZips Include="$(MSBuildThisFileDirectory)bin\*.zip" />
-    </ItemGroup>
-    <Delete Files="@(OldReleaseZips)" />
-  </Target>
-
-  <Target Name="PublishReleaseTarget" AfterTargets="Build" Condition="'$(Configuration)' == 'PublishRelease' AND '$(SkipPublishing)' != 'true' AND '$(SkipZip)' != 'true'">
+  <Target Name="PublishReleaseTarget" Condition="'$(Configuration)' == 'PublishRelease' AND '$(SkipPublishing)' != 'true' AND '$(SkipZip)' != 'true'">
     <PropertyGroup>
       <RepoUrl>Joo200/Railloader-JooMods</RepoUrl>
       <PublishTag>$([System.DateTime]::UtcNow.ToString(yy))$([System.DateTime]::UtcNow.DayOfYear.ToString("000")).$([System.DateTime]::UtcNow.ToString("Hmm").TrimStart('0'))</PublishTag>
@@ -18,7 +10,7 @@
     <Exec Command="powershell -Command &quot;if (git status -uno | Select-String 'Your branch is ahead of') { Write-Error 'Current branch has unpushed commits.'; exit 1 }&quot;" />
 
     <ItemGroup>
-      <ZipFiles Include="$(MSBuildThisFileDirectory)bin\*.zip" />
+      <ZipFiles Include="$(MSBuildThisFileDirectory)bin\NotEnoughRosters_*.zip;$(MSBuildThisFileDirectory)bin\SignalsEverywhere_*.zip;$(MSBuildThisFileDirectory)bin\NotEnoughMadness_*.zip;$(MSBuildThisFileDirectory)bin\LimitationSolver_*.zip" />
     </ItemGroup>
     <Error Text="No release zip files were generated." Condition="'@(ZipFiles)' == ''" />
 

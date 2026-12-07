@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net48</TargetFramework>
+    <IsReleaseCoordinator>true</IsReleaseCoordinator>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Content Remove="Definition.json" />
+    <ProjectReference Include="..\NotEnoughRosters\NotEnoughRosters.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="..\SignalsEverywhere\SignalsEverywhere.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="..\NotEnoughMadness\NotEnoughMadness.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="..\LimitationSolver\LimitationSolver.csproj" ReferenceOutputAssembly="false" />
+  </ItemGroup>
+
+  <Import Project="..\Directory.Solution.targets" />
+  <Target Name="PublishCoordinatedRelease" AfterTargets="Build" Condition="'$(Configuration)' == 'PublishRelease'">
+    <CallTarget Targets="PublishReleaseTarget" />
+  </Target>
+</Project>
