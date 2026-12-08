@@ -44,7 +44,7 @@ public class SignalsEverywhere
 
     private readonly string _modDirectory;
     private readonly string _modsDirectory;
-    private readonly Func<string, bool> _isLoaded;
+    private Func<string, bool> _isLoaded;
 
     internal SignalCreator SignalCreator => _signalCreator;
 #else
@@ -194,10 +194,13 @@ public class SignalsEverywhere : SingletonPluginBase<SignalsEverywhere>, IModTab
         harmony.PatchCategory("SignalsEverywhere");
     }
 
-    public void OnDisable()
+    // A later OnModLoad (the mod set changed mid-session): the patches stay; the signal mods and the panel layout are
+    // read again from the mods loaded now when the signals and the panel are next built.
+    public void ModSetChanged(Func<string, bool> isLoaded)
     {
-        var harmony = new Harmony(HarmonyId);
-        harmony.UnpatchAll(HarmonyId);
+        _isLoaded = isLoaded;
+        PanelLayout = null;
+        logger.Information("Mod set changed: signal mods are read again on the next build");
     }
 
     private string ModsBaseDirectory => _modsDirectory;
